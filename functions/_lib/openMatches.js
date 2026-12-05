@@ -223,7 +223,7 @@ function header(current) {
   const cur = (k) => (current === k ? ' aria-current="page"' : '');
   return `<body class="privacy-page">
   <a href="#contenido" class="skip-link">Saltar al contenido</a>
-  <header class="privacy-header">
+  <header class="privacy-header pdp-header">
     <div class="privacy-header__inner">
       <a href="/" class="privacy-brand" aria-label="YoinIt, volver al inicio">
         <img src="/assets/brand/yoinit-logo-kit-v1/svg/yoinit-horizontal-color-fondo-oscuro.svg" alt="YoinIt">

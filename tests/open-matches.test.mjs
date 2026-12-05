@@ -199,3 +199,11 @@ test('cabeceras: CSP igual a la de /categorias/* y CSS sin hex sueltos', async (
   assert.equal(res.headers.get('X-Content-Type-Options'), 'nosniff');
   assert.doesNotMatch(read('assets/css/partidas-padel.css'), /#[0-9a-fA-F]{3,6}\b/);
 });
+
+test('cabecera movil: clase propia en hub y categorias y regla CSS acotada', async () => {
+  const css = read('assets/css/partidas-padel.css');
+  const hub = await (await call('/partidas-de-padel/', async () => new Response(JSON.stringify(api([]))))).text();
+  assert.match(hub, /<header class="privacy-header pdp-header">/);
+  assert.match(renderCategoryPage(cat7, []), /<header class="privacy-header pdp-header">/);
+  assert.match(css, /\.pdp-header \.privacy-header__nav \{[^}]*flex: 1 1 100%/);
+});
