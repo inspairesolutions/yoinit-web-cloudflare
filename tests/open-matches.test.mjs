@@ -207,3 +207,11 @@ test('cabecera movil: clase propia en hub y categorias y regla CSS acotada', asy
   assert.match(renderCategoryPage(cat7, []), /<header class="privacy-header pdp-header">/);
   assert.match(css, /\.pdp-header \.privacy-header__nav \{[^}]*flex: 1 1 100%/);
 });
+
+test('cada tarjeta Unirme lleva data-join-match y la categoria de la landing', () => {
+  const ms = parseOpenMatches(api([mk(), mk({ id: '123e4567-e89b-12d3-a456-426614174001' })]), 7, NOW);
+  const html = renderCategoryPage(cat7, ms);
+  const links = html.match(/<a class="primary-button pdp-card__cta"[^>]*>/g) || [];
+  assert.equal(links.length, 2);
+  for (const l of links) assert.match(l, / data-join-match data-category="7ma"/);
+});

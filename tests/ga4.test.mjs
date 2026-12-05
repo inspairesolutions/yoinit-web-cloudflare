@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ga4Config } from '../assets/js/config.js';
-import { ga4IdForHost, storeClickParams, CONSENT_DEFAULT } from '../assets/js/ga4-logic.js';
+import { ga4IdForHost, storeClickParams, joinMatchClickParams, CONSENT_DEFAULT } from '../assets/js/ga4-logic.js';
 import { shouldLoadPixel } from '../assets/js/meta-pixel-logic.js';
 import { loadGa4, revokeGa4 } from '../assets/js/ga4.js';
 
@@ -112,4 +112,16 @@ test('CSP /pelotas/* conserva Turnstile y Supabase con GA4', () => {
   assert.match(c, /script-src [^;]*https:\/\/challenges\.cloudflare\.com/);
   assert.match(c, /connect-src [^;]*https:\/\/djpgmmibdcgklseiqxpj\.supabase\.co/);
   assert.match(c, /frame-src https:\/\/challenges\.cloudflare\.com/);
+});
+
+test('join_match_click al pulsar Unirme (data-join-match)', () => {
+  assert.deepEqual(joinMatchClickParams('7ma'), { category: '7ma' });
+  assert.deepEqual(joinMatchClickParams(''), { category: 'all' });
+  assert.deepEqual(joinMatchClickParams(undefined), { category: 'all' });
+  const { listeners, doc, win } = fakeEnv();
+  loadGa4(ID, win, doc);
+  const a = { getAttribute: (k) => (k === 'href' ? '/partidas/x' : null), dataset: { category: '5ta' } };
+  const n0 = win.dataLayer.length;
+  listeners.forEach((f) => f({ target: { closest: (s) => (s === 'a[data-join-match]' ? a : null) } }));
+  assert.deepEqual([...win.dataLayer[n0]], ['event', 'join_match_click', { category: '5ta' }]);
 });

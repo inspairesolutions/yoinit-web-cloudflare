@@ -287,7 +287,7 @@ function matchCard(cat, m) {
     <p class="pdp-card__slots">${e(slotsText(m.slotsLeft))} de ${m.slotsTotal}</p>
     ${priceLine}
   </div>
-  <a class="primary-button pdp-card__cta" href="/partidas/${m.id}" aria-label="${e(`Unirme a la partida de ${m.club}, ${whenLabel(m.startsAt)}`)}">Unirme</a>
+  <a class="primary-button pdp-card__cta" href="/partidas/${m.id}" data-join-match data-category="${cat.slug}" aria-label="${e(`Unirme a la partida de ${m.club}, ${whenLabel(m.startsAt)}`)}">Unirme</a>
 </li>`;
 }
 

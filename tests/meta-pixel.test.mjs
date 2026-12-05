@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { metaPixelConfig } from '../assets/js/config.js';
-import { CONSENT_KEY, pixelIdForHost, readConsent, writeConsent, shouldLoadPixel, shouldShowBanner, storeLeadParams } from '../assets/js/meta-pixel-logic.js';
+import { CONSENT_KEY, pixelIdForHost, readConsent, writeConsent, shouldLoadPixel, shouldShowBanner, storeLeadParams, joinMatchParams } from '../assets/js/meta-pixel-logic.js';
 import { loadMetaPixel } from '../assets/js/meta-pixel.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -159,4 +159,20 @@ test('Lead store_click: ios/android tras cargar, con eventID; no antes de consen
   const n3 = win.fbq.queue.length;
   click(link('ios'));
   assert.equal(win.fbq.queue.length, n3);
+});
+
+test('Schedule al pulsar Unirme (data-join-match), distinto de Lead de tienda', () => {
+  assert.deepEqual(joinMatchParams('5ta'), { content_name: 'join_match', content_category: '5ta' });
+  assert.deepEqual(joinMatchParams(''), { content_name: 'join_match', content_category: 'all' });
+  assert.deepEqual(joinMatchParams(undefined), { content_name: 'join_match', content_category: 'all' });
+  const listeners = [];
+  const doc = { createElement: () => ({}), head: { appendChild() {} }, addEventListener: (t, f) => listeners.push(f) };
+  const win = { crypto: { randomUUID: () => 'uuid-1' } };
+  loadMetaPixel('999', win, doc);
+  const n0 = win.fbq.queue.length;
+  const a = { getAttribute: (k) => (k === 'href' ? '/partidas/x' : null), dataset: { category: '6ta' } };
+  listeners.forEach((f) => f({ target: { closest: (s) => (s === 'a[data-join-match]' ? a : null) } }));
+  assert.deepEqual([...win.fbq.queue[n0]].slice(0, 2), ['track', 'Schedule']);
+  assert.deepEqual(win.fbq.queue[n0][2], { content_name: 'join_match', content_category: '6ta' });
+  assert.deepEqual(win.fbq.queue[n0][3], { eventID: 'uuid-1' });
 });
