@@ -10,6 +10,10 @@
 - [Versión extendida con datos clave, cómo funciona y preguntas frecuentes](https://yoinit.app/llms-full.txt)
 - [Inicio: qué es YoinIt, cómo funciona y preguntas frecuentes](https://yoinit.app/)
 - [Categorías 1 a 7: cómo funcionan y cómo se mueve la tuya](https://yoinit.app/categorias/)
+- [Partidas de pádel abiertas por categoría](https://yoinit.app/partidas-de-padel/)
+- [Partidas de pádel de 5ta categoría](https://yoinit.app/partidas-de-padel/5ta/)
+- [Partidas de pádel de 6ta categoría](https://yoinit.app/partidas-de-padel/6ta/)
+- [Partidas de pádel de 7ma categoría](https://yoinit.app/partidas-de-padel/7ma/)
 - [Términos y condiciones](https://yoinit.app/terminos/)
 - [Política de privacidad](https://yoinit.app/privacidad/)
 

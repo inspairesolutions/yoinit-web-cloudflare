@@ -60,7 +60,7 @@ export function formatPrice(usd) {
   return Number.isInteger(usd) ? `$${usd}` : `$${usd.toFixed(2).replace('.', ',')}`;
 }
 
-function venueParts(date) {
+export function venueParts(date) {
   const d = new Date(date.getTime() + VE_OFFSET_MS); // getUTC* sobre la hora corrida = hora de Venezuela
   const pad = (n) => String(n).padStart(2, '0');
   return {
