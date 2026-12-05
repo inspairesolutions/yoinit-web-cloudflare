@@ -214,7 +214,7 @@ function head({ title, description, canonical, robots = 'index, follow', ld }) {
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;800&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/css/styles.css?v=20261102">
   <link rel="stylesheet" href="/assets/css/privacy.css">
-  <link rel="stylesheet" href="/assets/css/partidas-padel.css?v=20261205">
+  <link rel="stylesheet" href="/assets/css/partidas-padel.css?v=20261206">
 ${ld.map(jsonLdScript).join('\n')}
 </head>`;
 }
