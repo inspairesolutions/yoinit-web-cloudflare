@@ -82,6 +82,8 @@ export function parseOpenMatches(raw, categoryN, now = new Date()) {
       slotsTotal: total,
       slotsLeft: left,
       price: num(m.price_per_player_usd),
+      categoryMin: lo !== null && hi !== null ? Math.min(lo, hi) : null,
+      categoryMax: lo !== null && hi !== null ? Math.max(lo, hi) : null,
     });
   }
   out.sort((a, b) => a.startsAt - b.startsAt);
@@ -141,6 +143,20 @@ const breadcrumb = (items) => ({
   itemListElement: items.map(([name, url], i) => ({ '@type': 'ListItem', position: i + 1, name, item: url })),
 });
 
+// Nombre del evento segun el rango real de la partida (1 = experta ... 7 = principiante).
+// Sin rango en la API se usa la categoria de la pagina.
+export function eventName(cat, m) {
+  const ord = (n) => CATEGORIES.find((c) => c.n === n)?.ordinal;
+  const lo = m.categoryMin ?? cat.n;
+  const hi = m.categoryMax ?? cat.n;
+  if (lo <= 1 && hi >= 7) return `Partida de pádel abierta a todos los niveles en ${m.club}`;
+  const a = ord(lo);
+  const b = ord(hi);
+  if (!a || !b) return `Partida de pádel de ${catLabel(cat)} en ${m.club}`;
+  if (lo === hi) return `Partida de pádel de ${a} categoría en ${m.club}`;
+  return `Partida de pádel de ${a} a ${b} categoría en ${m.club}`;
+}
+
 export function eventLd(cat, m) {
   const address = { '@type': 'PostalAddress', addressCountry: 'VE' };
   if (m.city) address.addressLocality = m.city;
@@ -148,7 +164,7 @@ export function eventLd(cat, m) {
   const url = `${ORIGIN}/partidas/${m.id}`;
   const ev = {
     '@type': 'SportsEvent',
-    name: `Partida de pádel de ${catLabel(cat)} en ${m.club}`,
+    name: eventName(cat, m),
     sport: 'Pádel',
     startDate: caracasIso(m.startsAt),
     ...(m.endsAt ? { endDate: caracasIso(m.endsAt) } : {}),
@@ -363,7 +379,7 @@ ${header('hub')}
       <article class="privacy-article">
         <section id="partidas" aria-labelledby="partidas-title">
           <h2 id="partidas-title">${count ? `Partidas abiertas de ${e(l)}` : `Partidas de ${e(l)}`}</h2>
-          ${count ? `<p>${count === 1 ? 'Hay 1 partida abierta' : `Hay ${count} partidas abiertas`} que encajan con la ${e(l)}. Las horas son de Caracas, en formato de 24 horas.</p>` : ''}
+          ${count ? `<p>${count === 1 ? 'Hay 1 partida abierta que encaja' : `Hay ${count} partidas abiertas que encajan`} con la ${e(l)}. Las horas son de Caracas, en formato de 24 horas.</p>` : ''}
           ${list}
         </section>
 

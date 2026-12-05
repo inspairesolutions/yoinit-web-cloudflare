@@ -56,6 +56,24 @@ test('render con partidas: JSON-LD valido, fechas -04:00 y datos reales', () => 
   assert.equal((html.match(/<h1[\s>]/g) || []).length, 1);
 });
 
+test('concordancia: singular y plural en la landing', () => {
+  const one = renderCategoryPage(cat7, parseOpenMatches(api([mk()]), 7, NOW));
+  assert.match(one, /Hay 1 partida abierta que encaja con la 7ma categoría/);
+  assert.doesNotMatch(one, /1 partida abierta que encajan/);
+  assert.match(one, /1 partida abierta de pádel de 7ma/);
+  const two = renderCategoryPage(cat7, parseOpenMatches(api([mk(), mk({ id: '123e4567-e89b-12d3-a456-426614174001' })]), 7, NOW));
+  assert.match(two, /Hay 2 partidas abiertas que encajan con la 7ma categoría/);
+  assert.match(two, /2 partidas abiertas de pádel de 7ma/);
+});
+
+test('nombre del evento segun el rango real de la partida', () => {
+  const name = (over) => ldBlocks(renderCategoryPage(cat7, parseOpenMatches(api([mk(over)]), 7, NOW)))[2].itemListElement[0].item.name;
+  assert.equal(name({ category_min: 7, category_max: 7 }), 'Partida de pádel de 7ma categoría en Club Altamira');
+  assert.equal(name({ category_min: 6, category_max: 7 }), 'Partida de pádel de 6ta a 7ma categoría en Club Altamira');
+  assert.equal(name({ category_min: 1, category_max: 7 }), 'Partida de pádel abierta a todos los niveles en Club Altamira');
+  assert.equal(name({ category_min: null, category_max: null }), 'Partida de pádel de 7ma categoría en Club Altamira');
+});
+
 test('sin precio: el evento no lleva offers', () => {
   const ms = parseOpenMatches(api([mk({ price_per_player_usd: null })]), 7, NOW);
   const ev = ldBlocks(renderCategoryPage(cat7, ms))[2].itemListElement[0].item;
