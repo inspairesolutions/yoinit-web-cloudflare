@@ -14,6 +14,12 @@ export function ga4IdForHost(hostname, cfg = ga4Config) {
   return Array.isArray(cfg.hosts) && cfg.hosts.includes(host) ? String(cfg.measurementId) : null;
 }
 
+// Parametros del evento join_match_click al pulsar «Unirme» en una tarjeta de partida. Sin categoria: 'all'.
+export function joinMatchClickParams(category) {
+  const c = typeof category === 'string' ? category.trim() : '';
+  return { category: c || 'all' };
+}
+
 // Parametros del evento store_click al pulsar un boton de tienda.
 export function storeClickParams(store) {
   if (store !== 'ios' && store !== 'android') return null;

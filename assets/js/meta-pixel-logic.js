@@ -38,6 +38,13 @@ export function shouldShowBanner(consent, pixelId) {
   return Boolean(pixelId) && consent === null;
 }
 
+// Parametros del evento Schedule al pulsar «Unirme» en una tarjeta de partida (a[data-join-match]).
+// Sin categoria (hub o atributo vacio) va 'all'. Lead queda reservado a los botones de tienda.
+export function joinMatchParams(category) {
+  const c = typeof category === 'string' ? category.trim() : '';
+  return { content_name: 'join_match', content_category: c || 'all' };
+}
+
 // Parametros del evento Lead al pulsar un boton de tienda (data-store="ios"|"android").
 export function storeLeadParams(store) {
   if (store !== 'ios' && store !== 'android') return null;

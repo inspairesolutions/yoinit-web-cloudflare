@@ -1,5 +1,5 @@
 // Carga Google Analytics 4. Solo se importa/ejecuta tras consentimiento (consent.js).
-import { storeClickParams, CONSENT_DEFAULT, CONSENT_GRANTED, CONSENT_DENIED } from './ga4-logic.js';
+import { storeClickParams, joinMatchClickParams, CONSENT_DEFAULT, CONSENT_GRANTED, CONSENT_DENIED } from './ga4-logic.js';
 
 export const GTAG_SRC = 'https://www.googletagmanager.com/gtag/js?id=';
 
@@ -27,9 +27,14 @@ export function loadGa4(measurementId, win = window, doc = document) {
     doc.addEventListener('click', (e) => {
       if (!active) return;
       const a = e.target && e.target.closest ? e.target.closest('a[data-store]') : null;
-      if (!a || a.getAttribute('aria-disabled') === 'true' || !a.getAttribute('href')) return;
-      const params = storeClickParams(a.dataset.store);
-      if (params) win.gtag('event', 'store_click', params);
+      if (a && a.getAttribute('aria-disabled') !== 'true' && a.getAttribute('href')) {
+        const sp = storeClickParams(a.dataset.store);
+        if (sp) { win.gtag('event', 'store_click', sp); return; }
+      }
+      const j = e.target && e.target.closest ? e.target.closest('a[data-join-match]') : null;
+      if (j && !j.dataset.store && j.getAttribute('aria-disabled') !== 'true' && j.getAttribute('href')) {
+        win.gtag('event', 'join_match_click', joinMatchClickParams(j.dataset.category));
+      }
     });
   }
 }

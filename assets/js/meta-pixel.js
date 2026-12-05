@@ -1,5 +1,5 @@
 // Carga el Pixel de Meta. Solo se importa/ejecuta tras consentimiento (consent.js).
-import { storeLeadParams } from './meta-pixel-logic.js';
+import { storeLeadParams, joinMatchParams } from './meta-pixel-logic.js';
 
 export const FBEVENTS_SRC = 'https://connect.facebook.net/en_US/fbevents.js';
 
@@ -32,9 +32,14 @@ export function loadMetaPixel(pixelId, win = window, doc = document) {
     doc.addEventListener('click', (e) => {
       if (!active) return;
       const a = e.target && e.target.closest ? e.target.closest('a[data-store]') : null;
-      if (!a || a.getAttribute('aria-disabled') === 'true' || !a.getAttribute('href')) return;
-      const params = storeLeadParams(a.dataset.store);
-      if (params) win.fbq('track', 'Lead', params, { eventID: newEventId(win) });
+      if (a && a.getAttribute('aria-disabled') !== 'true' && a.getAttribute('href')) {
+        const sp = storeLeadParams(a.dataset.store);
+        if (sp) { win.fbq('track', 'Lead', sp, { eventID: newEventId(win) }); return; }
+      }
+      const j = e.target && e.target.closest ? e.target.closest('a[data-join-match]') : null;
+      if (j && !j.dataset.store && j.getAttribute('aria-disabled') !== 'true' && j.getAttribute('href')) {
+        win.fbq('track', 'Schedule', joinMatchParams(j.dataset.category), { eventID: newEventId(win) });
+      }
     });
   }
 }
