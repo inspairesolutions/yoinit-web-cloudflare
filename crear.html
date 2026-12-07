@@ -76,12 +76,12 @@
 
 <script type="module">
 import { siteConfig } from '/assets/js/config.js';
-import { isAndroid, playStoreUrl } from '/assets/js/deferred-link.js';
+import { currentUtm, isAndroid, playStoreUrl } from '/assets/js/deferred-link.js';
 
 (function () {
   // Mismo mecanismo que /grupos, /r y /partidas: esquema propio, intent en Android desde el boton
   // y un intento automatico a los 50 ms. Aqui las tiendas y los pasos quedan siempre visibles.
-  var playUrl = playStoreUrl(siteConfig.downloads.android, {});
+  var playUrl = playStoreUrl(siteConfig.downloads.android, { utm: currentUtm(window.location.search) });
   // Abre la app en su inicio. `auth/confirmed` es la unica ruta del esquema propio
   // que todas las versiones publicadas aceptan en iOS y en Android (el filtro del host
   // `open` solo admite /partidas, /r y /grupos) y solo abre la app. Un destino propio

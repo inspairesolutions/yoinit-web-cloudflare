@@ -194,3 +194,82 @@ test('las tres landings copian en el click del boton de iOS solo en iOS', () => 
     assert.match(html, /siteConfig\.downloads\.ios/, f);
   }
 });
+
+// --- Atribucion UTM ---
+import { UTM_STORAGE_KEY, cleanUtmValue, currentUtm, utmFromSearch, withUtm } from '../assets/js/deferred-link.js';
+
+function memStorage(initial = {}) {
+  const m = { ...initial };
+  return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, m };
+}
+
+test('utm: saneado a [A-Za-z0-9._~-] y maximo 80', () => {
+  assert.equal(cleanUtmValue('meta ads<script>&x=1'), 'metaadsscriptx1');
+  assert.equal(cleanUtmValue('a'.repeat(200)).length, 80);
+  assert.equal(cleanUtmValue('###'), '');
+  assert.equal(cleanUtmValue(undefined), '');
+});
+
+test('utm: link/ref siempre primero y utm detras en orden fijo', () => {
+  const utm = { utm_term: 't', utm_content: 'x', utm_campaign: 'c', utm_medium: 'm', utm_source: 's' };
+  assert.equal(referrerValue({ matchId: ID, code: 'ab12cd', utm }), `link=/partidas/${ID}&ref=AB12CD&utm_source=s&utm_medium=m&utm_campaign=c&utm_content=x&utm_term=t`);
+  assert.equal(referrerValue({ utm: { utm_source: 's' } }), 'utm_source=s');
+});
+
+test('utm: sin ningun UTM, por defecto yoinit_web/landing; sin la opcion utm no cambia nada', () => {
+  assert.equal(referrerValue({ matchId: ID, utm: {} }), `link=/partidas/${ID}&utm_source=yoinit_web&utm_medium=landing`);
+  assert.equal(referrerValue({ matchId: ID }), `link=/partidas/${ID}`);
+  assert.equal(referrerValue({ code: 'ab12cd', utm: { utm_source: '###' } }), 'link=/r/AB12CD&utm_source=yoinit_web&utm_medium=landing');
+});
+
+test('utm: fbclid y gclid sin utm_source, sin copiar su valor', () => {
+  assert.deepEqual(utmFromSearch('?fbclid=ABC123'), { utm_source: 'meta', utm_medium: 'paid_social' });
+  assert.deepEqual(utmFromSearch('?gclid=XYZ'), { utm_source: 'google', utm_medium: 'cpc' });
+  assert.deepEqual(utmFromSearch('?utm_source=ig&fbclid=ABC'), { utm_source: 'ig' });
+  assert.deepEqual(utmFromSearch('?foo=1'), {});
+  assert.ok(!referrerValue({ utm: utmFromSearch('?fbclid=ABC123') }).includes('ABC123'));
+});
+
+test('utm: tope ~500, se recorta utm_term y luego utm_content', () => {
+  const big = 'a'.repeat(80);
+  const full = { utm_source: big, utm_medium: big, utm_campaign: big, utm_content: big, utm_term: big };
+  const v = referrerValue({ matchId: ID, code: 'ab12cd', utm: full });
+  assert.ok(v.length <= 500);
+  assert.ok(v.startsWith(`link=/partidas/${ID}&ref=AB12CD&utm_source=`));
+  assert.ok(!v.includes('utm_term'));
+  const v2 = referrerValue({ matchId: ID, code: 'ab12cd', utm: { ...full, utm_source: 's', utm_term: 't' } });
+  assert.ok(v2.includes('utm_content') && v2.length <= 500);
+  const urlOut = new URL(playStoreUrl(STORE, { matchId: ID, utm: full }));
+  assert.ok(urlOut.searchParams.get('referrer').length <= 500);
+});
+
+test('utm: primer contacto gana en sessionStorage', () => {
+  const st = memStorage();
+  assert.deepEqual(currentUtm('?utm_source=meta&utm_campaign=c1', st), { utm_source: 'meta', utm_campaign: 'c1' });
+  assert.deepEqual(currentUtm('', st), { utm_source: 'meta', utm_campaign: 'c1' });
+  assert.deepEqual(currentUtm('?utm_source=google', st), { utm_source: 'meta', utm_campaign: 'c1' });
+  assert.ok(st.m[UTM_STORAGE_KEY]);
+});
+
+test('utm: visita sin UTM no guarda nada y un UTM posterior si cuenta', () => {
+  const st = memStorage();
+  assert.deepEqual(currentUtm('', st), {});
+  assert.equal(st.m[UTM_STORAGE_KEY], undefined);
+  assert.deepEqual(currentUtm('?gclid=1', st), { utm_source: 'google', utm_medium: 'cpc' });
+});
+
+test('utm: sin sessionStorage (null, que lance o con datos corruptos) usa la URL actual sin lanzar', () => {
+  assert.deepEqual(currentUtm('?utm_source=s', null), { utm_source: 's' });
+  const boom = { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); } };
+  assert.deepEqual(currentUtm('?utm_source=s', boom), { utm_source: 's' });
+  assert.deepEqual(currentUtm('?utm_source=s', memStorage({ [UTM_STORAGE_KEY]: '{rota' })), { utm_source: 's' });
+});
+
+test('utm: withUtm completa un enlace de Play pintado en servidor y conserva link/ref', () => {
+  const out = new URL(withUtm(STORE, { utm_source: 'meta' }));
+  assert.equal(out.searchParams.get('referrer'), 'utm_source=meta');
+  const pre = `${STORE}&referrer=${encodeURIComponent(`link=/partidas/${ID}&ref=AB12CD`)}`;
+  assert.equal(new URL(withUtm(pre, {})).searchParams.get('referrer'), `link=/partidas/${ID}&ref=AB12CD&utm_source=yoinit_web&utm_medium=landing`);
+  const again = withUtm(pre, { utm_source: 'meta' });
+  assert.equal(withUtm(again, { utm_source: 'otro' }), again);
+});

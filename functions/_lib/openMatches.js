@@ -260,6 +260,7 @@ function footer() {
       <p>Nos vemos en la cancha.</p>
     </div>
   </footer>
+  <script type="module" src="/assets/js/attribution.js"></script>
   <script type="module" src="/assets/js/consent.js"></script>
 </body>
 </html>

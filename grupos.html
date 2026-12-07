@@ -85,7 +85,7 @@
 
 <script type="module">
 import { siteConfig } from '/assets/js/config.js';
-import { androidIntentUrl, cleanGroupCode, isAndroid, copyToClipboard, isIos, playStoreUrl, shareUrl } from '/assets/js/deferred-link.js';
+import { androidIntentUrl, cleanGroupCode, currentUtm, isAndroid, copyToClipboard, isIos, playStoreUrl, shareUrl } from '/assets/js/deferred-link.js';
 
 (function () {
   var FALLBACK_DELAY_MS = 1800;
@@ -98,7 +98,7 @@ import { androidIntentUrl, cleanGroupCode, isAndroid, copyToClipboard, isIos, pl
 
   // Enlace diferido (APP-SHARE-004): la ficha de Play lleva el codigo del grupo para abrirlo
   // tras instalar.
-  var playUrl = playStoreUrl(siteConfig.downloads.android, { groupCode: code });
+  var playUrl = playStoreUrl(siteConfig.downloads.android, { groupCode: code, utm: currentUtm(window.location.search) });
   var android = isAndroid(navigator.userAgent);
 
   function openApp() {

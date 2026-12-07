@@ -85,7 +85,7 @@
 
 <script type="module">
 import { siteConfig } from '/assets/js/config.js';
-import { androidIntentUrl, cleanCode, isAndroid, copyToClipboard, isIos, playStoreUrl, shareUrl } from '/assets/js/deferred-link.js';
+import { androidIntentUrl, cleanCode, currentUtm, isAndroid, copyToClipboard, isIos, playStoreUrl, shareUrl } from '/assets/js/deferred-link.js';
 
 (function () {
   var FALLBACK_DELAY_MS = 1800;
@@ -98,7 +98,7 @@ import { androidIntentUrl, cleanCode, isAndroid, copyToClipboard, isIos, playSto
 
   // Enlace diferido (APP-SHARE-004): la ficha de Play lleva el codigo para atribuir la
   // invitacion tras instalar.
-  var playUrl = playStoreUrl(siteConfig.downloads.android, { code: code });
+  var playUrl = playStoreUrl(siteConfig.downloads.android, { code: code, utm: currentUtm(window.location.search) });
   var android = isAndroid(navigator.userAgent);
 
   function openApp() {
