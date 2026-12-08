@@ -8,5 +8,8 @@ Disallow: /grupos/
 Disallow: /crear
 Disallow: /partidas/
 Disallow: /eliminar-cuenta/
+Disallow: /clubes/*/reservar/
+Disallow: /clubes/*/crear/
+Disallow: /img/
 
 Sitemap: https://yoinit.app/sitemap.xml
