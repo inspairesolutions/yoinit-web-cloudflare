@@ -19,6 +19,16 @@ export function upstreamUrl(env, path, width) {
   return `${base}/storage/v1/object/public/club-photos/${path}`;
 }
 
+// Supabase Storage responde un objeto inexistente con HTTP 400 y cuerpo {"statusCode":"404","error":"not_found"} (verificado en local).
+async function storageSaysNotFound(res) {
+  try {
+    const body = await res.clone().json();
+    return String(body?.statusCode) === '404';
+  } catch {
+    return false;
+  }
+}
+
 const bad = (status, text) => new Response(text, { status, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff' } });
 
 export async function onRequest({ request, env, params, waitUntil }) {
@@ -48,7 +58,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
   }
   const type = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
   const len = Number(res.headers.get('content-length') || 0);
-  if (res.status === 404) return bad(404, 'No encontrado');
+  if (res.status === 404 || (res.status === 400 && (await storageSaysNotFound(res)))) return bad(404, 'No encontrado');
   if (res.status !== 200 || !OK_TYPES.test(type) || len > MAX_BYTES) return bad(502, 'No disponible');
   const body = await res.arrayBuffer();
   if (body.byteLength > MAX_BYTES) return bad(502, 'No disponible');

@@ -594,6 +594,11 @@ test('proxy de fotos: valida ruta y ancho, solo raster, cache inmutable', async 
   assert.equal((await run(path, 800, async () => new Response('x', { headers: { 'content-type': 'text/html' } }))).status, 502);
   assert.equal((await run(path, 800, async () => new Response('x', { headers: { 'content-type': 'image/png', 'content-length': String(9 * 1024 * 1024) } }))).status, 502);
   assert.equal((await run(path, 800, png, {})).status, 503);
+  // Supabase Storage: objeto inexistente = HTTP 400 con {"statusCode":"404"} (verificado contra el stack local); otro 400 sigue siendo 502
+  const missing = await run(path, 800, async () => new Response('{"statusCode":"404","error":"not_found","message":"Object not found"}', { status: 400, headers: { 'content-type': 'application/json' } }));
+  assert.equal(missing.status, 404);
+  assert.equal(missing.headers.get('Cache-Control'), 'no-store');
+  assert.equal((await run(path, 800, async () => new Response('{"statusCode":"400","error":"x"}', { status: 400, headers: { 'content-type': 'application/json' } }))).status, 502);
   assert.equal(upstreamUrl({ CLUB_STORAGE_URL: 'https://abc.supabase.co/', CLUB_IMG_TRANSFORM: '1' }, path, 480), `https://abc.supabase.co/storage/v1/render/image/public/club-photos/${path}?width=480&quality=75&resize=contain`);
   assert.equal(upstreamUrl(e, path, 480), `https://abc.supabase.co/storage/v1/object/public/club-photos/${path}`);
   assert.equal(upstreamUrl({ CLUB_STORAGE_URL: 'http://evil.example' }, path, 480), null);
