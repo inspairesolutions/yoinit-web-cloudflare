@@ -4,3 +4,5 @@
 /r/*  /r  200
 # /grupos/:codigo (APP-GROUP-008): landing estatica grupos.html, sin datos del grupo.
 /grupos/*  /grupos  200
+# /socios/:codigo (docs/clubes-privados.md §5.4, W1): landing estatica socios.html, sin datos del club. Enlace privado: noindex.
+/socios/*  /socios  200

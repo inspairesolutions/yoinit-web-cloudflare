@@ -119,11 +119,11 @@ test('assetlinks.json es por dominio y app: /grupos/ no requiere cambio', () => 
 // APP-APPLE-003 / APP-SHARE-004 (iOS): AASA y copiado al portapapeles.
 import { copyToClipboard, isIos, shareUrl } from '../assets/js/deferred-link.js';
 
-test('AASA: JSON valido, appID y rutas de las tres landings', () => {
+test('AASA: JSON valido, appID y rutas de las landings', () => {
   const aasa = JSON.parse(readFileSync(new URL('../.well-known/apple-app-site-association', import.meta.url), 'utf8'));
   const [detail] = aasa.applinks.details;
   assert.deepEqual(detail.appIDs, ['MC2TL5C499.com.yoinit.app']);
-  assert.deepEqual(detail.components.map((c) => c['/']), ['/partidas/*', '/grupos/*', '/r/*']);
+  assert.deepEqual(detail.components.map((c) => c['/']), ['/partidas/*', '/grupos/*', '/r/*', '/socios/*']);
 });
 
 test('_headers sirve el AASA como application/json', () => {
@@ -272,4 +272,37 @@ test('utm: withUtm completa un enlace de Play pintado en servidor y conserva lin
   assert.equal(new URL(withUtm(pre, {})).searchParams.get('referrer'), `link=/partidas/${ID}&ref=AB12CD&utm_source=yoinit_web&utm_medium=landing`);
   const again = withUtm(pre, { utm_source: 'meta' });
   assert.equal(withUtm(again, { utm_source: 'otro' }), again);
+});
+
+// --- W1 clubes privados: enlace de socio /socios/:code (docs/clubes-privados.md §5.4) ---
+import { cleanClubCode } from '../assets/js/deferred-link.js';
+
+test('socios: referrer, shareUrl e intent con codigo de club', () => {
+  assert.equal(cleanClubCode('k7m3qx9p'), 'K7M3QX9P');
+  assert.equal(cleanClubCode('K7M3QX0P'), '');
+  assert.equal(referrerValue({ clubCode: 'k7m3qx9p' }), 'link=/socios/K7M3QX9P');
+  assert.equal(referrerValue({ clubCode: 'malo' }), '');
+  assert.equal(new URL(playStoreUrl(STORE, { clubCode: 'k7m3qx9p' })).searchParams.get('referrer'), 'link=/socios/K7M3QX9P');
+  assert.equal(shareUrl({ clubCode: 'k7m3qx9p' }), 'https://yoinit.app/socios/K7M3QX9P');
+  assert.equal(androidIntentUrl('/socios/K7M3QX9P', STORE).startsWith('intent://open/socios/K7M3QX9P#Intent;'), true);
+});
+
+test('socios.html: noindex, sin datos del club, sin consent, copy es-VE y fuera del sitemap', () => {
+  const html = readFileSync(new URL('../socios.html', import.meta.url), 'utf8');
+  assert.match(html, /<meta name="robots" content="noindex, nofollow">/);
+  assert.doesNotMatch(html, /rel="canonical"|og:url/);
+  assert.match(html, /Te dieron acceso a un club en YoinIt/);
+  assert.match(html, /Actualiza YoinIt para entrar como socio/);
+  assert.match(html, /Cuando tengas la app, vuelve a abrir este enlace\./);
+  assert.doesNotMatch(html, /fetch\(|supabase|consent\.js/i);
+  assert.doesNotMatch(html, /miembro|membres/i);
+  assert.doesNotMatch(html.replace(/<svg[\s\S]*?<\/svg>/g, ''), /#[0-9a-fA-F]{3,8}\b/);
+  assert.match(html, /cleanClubCode/);
+  const redirects = readFileSync(new URL('../_redirects', import.meta.url), 'utf8');
+  assert.match(redirects, /^\/socios\/\*\s+\/socios\s+200$/m);
+  assert.doesNotMatch(readFileSync(new URL('../sitemap.xml', import.meta.url), 'utf8'), /socios/);
+});
+
+test('assetlinks.json es por dominio y app: /socios/ no requiere cambio', () => {
+  assert.ok(!readFileSync(new URL('../.well-known/assetlinks.json', import.meta.url), 'utf8').includes('socios'));
 });

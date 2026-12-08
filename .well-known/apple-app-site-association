@@ -6,7 +6,8 @@
         "components": [
           { "/": "/partidas/*", "comment": "Partida compartida" },
           { "/": "/grupos/*", "comment": "Grupo por codigo" },
-          { "/": "/r/*", "comment": "Invitacion de referido" }
+          { "/": "/r/*", "comment": "Invitacion de referido" },
+          { "/": "/socios/*", "comment": "Enlace de socio de club privado" }
         ]
       }
     ]

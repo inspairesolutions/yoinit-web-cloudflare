@@ -2,7 +2,7 @@
 // se prueban con `node --test tests/`.
 //
 // Flujo: la landing arma la URL de Google Play con un `referrer` que lleva el destino
-// (`link=/partidas/<id>`, `link=/r/<codigo>` o `link=/grupos/<codigo>`) y el codigo de invitacion (`ref=`). Tras
+// (`link=/partidas/<id>`, `link=/r/<codigo>`, `link=/grupos/<codigo>` o `link=/socios/<codigo>`) y el codigo de invitacion (`ref=`). Tras
 // instalar, la app lee el Install Referrer en el primer arranque y navega alli.
 
 export const PACKAGE_NAME = 'com.yoinit.app';
@@ -16,6 +16,13 @@ export function cleanGroupCode(raw) {
   if (typeof raw !== 'string') return '';
   const up = raw.toUpperCase();
   return GROUP_CODE_RE.test(up) ? up : '';
+}
+
+// Codigo de enlace de socio de club privado (docs/clubes-privados.md §5.4): mismo alfabeto que grupos.
+export const CLUB_CODE_RE = GROUP_CODE_RE;
+
+export function cleanClubCode(raw) {
+  return cleanGroupCode(raw);
 }
 
 export function cleanMatchId(raw) {
@@ -135,13 +142,15 @@ function buildReferrer(baseParts, utm) {
 
 // Valor del parametro `referrer` (aun sin codificar). '' si no hay nada que recordar
 // (salvo que se pasen `utm`, ver buildReferrer).
-export function referrerValue({ matchId, code, groupCode, utm } = {}) {
+export function referrerValue({ matchId, code, groupCode, clubCode, utm } = {}) {
   const id = cleanMatchId(matchId);
   const group = cleanGroupCode(groupCode);
+  const club = cleanClubCode(clubCode);
   const ref = cleanCode(code);
   const parts = [];
   if (id) parts.push(`link=/partidas/${id}`);
   else if (group) parts.push(`link=/grupos/${group}`);
+  else if (club) parts.push(`link=/socios/${club}`);
   else if (ref) parts.push(`link=/r/${ref}`);
   if (ref && id) parts.push(`ref=${ref}`);
   return buildReferrer(parts, utm);
@@ -204,11 +213,13 @@ export function isIos(userAgent, maxTouchPoints = 0) {
 }
 
 // URL que se copia: solo rutas validas; '' si no hay nada que recordar.
-export function shareUrl({ matchId, code, groupCode } = {}) {
+export function shareUrl({ matchId, code, groupCode, clubCode } = {}) {
   const id = cleanMatchId(matchId);
   if (id) return `${SHARE_ORIGIN}/partidas/${id}`;
   const group = cleanGroupCode(groupCode);
   if (group) return `${SHARE_ORIGIN}/grupos/${group}`;
+  const club = cleanClubCode(clubCode);
+  if (club) return `${SHARE_ORIGIN}/socios/${club}`;
   const ref = cleanCode(code);
   if (ref) return `${SHARE_ORIGIN}/r/${ref}`;
   return '';

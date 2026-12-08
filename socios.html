@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="es-VE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Te dieron acceso a un club en YoinIt</title>
+<meta name="description" content="Abre este enlace con YoinIt para entrar como socio del club.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="YoinIt">
+<meta property="og:locale" content="es_VE">
+<meta property="og:title" content="Te dieron acceso a un club en YoinIt">
+<meta property="og:description" content="Entra como socio desde la app de YoinIt.">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;800&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/styles.css?v=20261102">
+<style>
+  .partida-shell { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+  .partida-card { width: min(440px, 100%); text-align: center; padding: clamp(28px,5vw,44px) clamp(20px,4vw,36px); border: 1px solid var(--yo-line); border-radius: 24px; background: var(--yo-surface); }
+  .partida-mark { display: block; height: 32px; width: auto; margin: 0 auto 24px; }
+  .partida-title { margin: 0 0 12px; font-family: Archivo, sans-serif; font-weight: 800; font-size: clamp(24px,4vw,30px); line-height: 1.15; letter-spacing: -.03em; color: var(--yo-text); }
+  .partida-text { margin: 0 0 24px; color: var(--yo-secondary); font-size: 15px; line-height: 1.6; }
+  .partida-cta { width: 100%; }
+  .partida-fallback { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--yo-line); }
+  .partida-fallback .partida-text { margin-bottom: 18px; }
+  .partida-fallback .secondary-button { width: 100%; margin-bottom: 22px; }
+  .partida-fallback .store-buttons { justify-content: center; margin-top: 0; }
+  .partida-summary { margin: 0 0 24px; padding: 16px; border: 1px solid var(--yo-line); border-radius: 16px; background: var(--yo-raised); text-align: left; }
+  .partida-summary p { margin: 0; }
+  .partida-summary-when { font-family: Archivo, sans-serif; font-weight: 800; font-size: 22px; line-height: 1.2; letter-spacing: -.02em; color: var(--yo-text); }
+  .partida-summary-meta { margin-top: 8px !important; font-size: 15px; line-height: 1.5; color: var(--yo-secondary); }
+  .partida-summary-place { margin-top: 2px !important; font-size: 15px; line-height: 1.5; color: var(--yo-secondary); }
+  .partida-summary-slots { margin-top: 10px !important; font-size: 15px; font-weight: 600; line-height: 1.5; color: var(--yo-text); }
+  .partida-note { margin-top: -12px; font-size: 14px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<a href="#contenido" class="skip-link">Saltar al contenido</a>
+
+<main id="contenido" class="partida-shell">
+  <div class="partida-card">
+    <img class="partida-mark" src="/assets/brand/yoinit-logo-kit-v1/svg/yoinit-horizontal-color-fondo-oscuro.svg" alt="YoinIt">
+
+    <h1 class="partida-title">Te dieron acceso a un club en YoinIt</h1>
+
+    <p class="partida-text" data-state="with-id">
+      Si ya tienes YoinIt instalada, ábrela desde aquí y entra como socio. Si todavía no, bájala y el acceso te espera dentro.
+    </p>
+    <p class="partida-text partida-note" data-state="with-id">
+      Actualiza YoinIt para entrar como socio.
+    </p>
+    <p class="partida-text" data-state="no-id" hidden>
+      Este enlace no trae un código de socio válido. Ábrelo desde la invitación original o desde la app.
+    </p>
+
+    <button type="button" class="primary-button partida-cta" data-action="open-app">Abrir en la app</button>
+
+    <div id="fallback" class="partida-fallback" hidden>
+      <p class="partida-text">¿No pasó nada? Puede que todavía no tengas YoinIt instalada.</p>
+      <p class="partida-text" data-ios-hint hidden>Cuando tengas la app, vuelve a abrir este enlace.</p>
+
+      <button type="button" class="secondary-button" data-action="open-app" data-retry>Reintentar abrir la app</button>
+
+      <div class="store-buttons">
+        <a class="store-badge" data-store="ios" role="link" aria-disabled="true" aria-label="Descargar en App Store, próximamente">
+          <svg viewBox="0 0 24 28" aria-hidden="true"><path fill="currentColor" d="M17.8 14.8c0-3 2.4-4.5 2.5-4.6-1.4-2.1-3.6-2.4-4.4-2.4-1.9-.2-3.6 1.1-4.5 1.1s-2.4-1.1-4-1c-2.1 0-4.1 1.2-5.2 3.1-2.2 3.8-.6 9.5 1.5 12.6 1 1.5 2.2 3.2 3.8 3.1 1.5 0 2.1-1 4-1s2.5 1 4.1 1c1.7 0 2.7-1.5 3.7-3 .9-1.2 1.5-2.5 1.7-3.1-.1 0-3.2-1.2-3.2-5.8zM14.8 5.9c.9-1.1 1.6-2.6 1.4-4.1-1.3.1-2.9.9-3.8 2-1 1.1-1.7 2.6-1.5 4 1.5.1 3-.8 3.9-1.9z"></path></svg>
+          <span><small>Descárgala en</small><strong>App Store</strong></span>
+          <span class="store-pending">Pronto</span>
+        </a>
+        <a class="store-badge" data-store="android" role="link" aria-disabled="true" aria-label="Descargar en Google Play, próximamente">
+          <svg viewBox="0 0 28 30" aria-hidden="true"><path fill="#5BC9F4" d="M2 2 16 15 2 28z"></path><path fill="#8DD99C" d="m2 2 18 10-4 3z"></path><path fill="#FFCA62" d="m20 12 6 3-6 3-4-3z"></path><path fill="#F77784" d="m2 28 14-13 4 3z"></path></svg>
+          <span><small>Disponible en</small><strong>Google Play</strong></span>
+          <span class="store-pending">Pronto</span>
+        </a>
+      </div>
+    </div>
+
+    <noscript>
+      <p class="partida-text">Activa JavaScript en tu navegador para intentar abrir la app, o bájala cuando esté disponible en tu tienda.</p>
+    </noscript>
+  </div>
+</main>
+
+<script type="module">
+import { siteConfig } from '/assets/js/config.js';
+import { androidIntentUrl, cleanClubCode, currentUtm, isAndroid, copyToClipboard, isIos, playStoreUrl, shareUrl } from '/assets/js/deferred-link.js';
+
+(function () {
+  var FALLBACK_DELAY_MS = 1800;
+  var parts = window.location.pathname.split('/').filter(Boolean);
+  var raw = parts[0] === 'socios' && parts.length > 1 ? parts[1] : '';
+  try { raw = decodeURIComponent(raw); } catch (e) {}
+  var code = cleanClubCode(raw);
+  var hasCode = !!code;
+  var deepLink = 'com.yoinit.app://open/socios/' + encodeURIComponent(code);
+
+  // Enlace diferido (docs/clubes-privados.md §5.4): la ficha de Play lleva el codigo del enlace de socio para abrirlo
+  // tras instalar.
+  var playUrl = playStoreUrl(siteConfig.downloads.android, { clubCode: code, utm: currentUtm(window.location.search) });
+  var android = isAndroid(navigator.userAgent);
+
+  function openApp() {
+    if (!hasCode) return;
+    window.location.href = android
+      ? androidIntentUrl('/socios/' + encodeURIComponent(code), playUrl)
+      : deepLink;
+  }
+
+  var openButtons = document.querySelectorAll('[data-action="open-app"]');
+  for (var i = 0; i < openButtons.length; i++) {
+    openButtons[i].addEventListener('click', openApp);
+  }
+
+  var androidBadge = document.querySelector('[data-store="android"]');
+  if (androidBadge && playUrl) {
+    androidBadge.href = playUrl;
+    androidBadge.removeAttribute('aria-disabled');
+    androidBadge.setAttribute('aria-label', 'Descargar en Google Play');
+    var pending = androidBadge.querySelector('.store-pending');
+    if (pending) pending.hidden = true;
+  }
+
+  // iOS: en el mismo toque del boton de App Store se copia la URL para que la app la ofrezca
+  // pegar tras instalar. La copia nunca frena la navegacion. Sin downloads.ios el boton sigue
+  // como "Pronto" y no se copia nada.
+  var iosUrl = siteConfig.downloads.ios;
+  var iosBadge = document.querySelector('[data-store="ios"]');
+  if (iosBadge && iosUrl) {
+    iosBadge.href = iosUrl;
+    iosBadge.removeAttribute('aria-disabled');
+    iosBadge.setAttribute('aria-label', 'Descargar en App Store');
+    var iosPending = iosBadge.querySelector('.store-pending');
+    if (iosPending) iosPending.hidden = true;
+    var copyText = shareUrl({ clubCode: code });
+    if (isIos(navigator.userAgent, navigator.maxTouchPoints)) {
+      iosBadge.addEventListener('click', function () { copyToClipboard(copyText); });
+    }
+  }
+
+  var iosHint = document.querySelector('[data-ios-hint]');
+  if (iosHint && isIos(navigator.userAgent, navigator.maxTouchPoints)) iosHint.hidden = false;
+
+  var withIdText = document.querySelector('[data-state="with-id"]');
+  var noIdText = document.querySelector('[data-state="no-id"]');
+  var ctaButton = document.querySelector('.partida-cta');
+  var fallback = document.getElementById('fallback');
+
+  if (!hasCode) {
+    if (withIdText) withIdText.hidden = true;
+    if (noIdText) noIdText.hidden = false;
+    if (ctaButton) { ctaButton.disabled = true; ctaButton.hidden = true; }
+    if (fallback) fallback.hidden = false;
+    return;
+  }
+
+  setTimeout(function () { window.location.href = deepLink; }, 50);
+  setTimeout(function () {
+    if (document.visibilityState !== 'hidden' && fallback) fallback.hidden = false;
+  }, FALLBACK_DELAY_MS);
+})();
+</script>
+</body>
+</html>
