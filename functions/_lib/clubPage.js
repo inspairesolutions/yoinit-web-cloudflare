@@ -261,6 +261,7 @@ const ICONS = {
   prev: '<path d="M15 6l-6 6 6 6"/>',
   next: '<path d="M9 6l6 6-6 6"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
 };
 const AMENITY_ICON = {
   estacionamiento: 'car', vestuarios: 'hanger', duchas: 'shower', cafetin: 'cup', tienda: 'bag', alquiler_raquetas: 'racket',
@@ -674,7 +675,7 @@ function nearbySection(profile) {
   return `<section class="cl-sec cl-sec--wide" id="otros-clubes" aria-labelledby="otros-t">
   <div class="cl-sec__h"><h2 class="cl-sh" id="otros-t">Otros clubes${city ? ` en ${e(city)}` : ''}</h2></div>
   <div class="cl-near">${nearbyCards(profile.nearby)}</div>
-  <a class="cl-more" href="${CLUBS_PATH}">Ver todos los clubes</a>
+  <a class="cl-more" href="${CLUBS_PATH}${city ? `#ciudad-${slugId(city)}` : ''}">Ver todos los clubes</a>
 </section>`;
 }
 
@@ -866,7 +867,7 @@ ${sprite()}
     <a class="cl-nav__l" href="/partidas-de-padel/">Partidas</a>
     <a class="cl-nav__l" href="${CLUBS_PATH}"${cur('clubes')}>Clubes</a>
     <a class="cl-nav__l" href="/categorias/">Categorías</a>
-    <a class="cl-hdr-cta" href="${current === 'club' ? '#app' : '/#descargas'}">Descargar</a>
+    <a class="cl-hdr-cta" href="${current === 'club' || current === 'clubes' ? '#app' : '/#descargas'}">Descargar</a>
   </nav>
 </header>`;
 }
@@ -1046,53 +1047,191 @@ export const CACHE_DIRECTORY = 'public, max-age=0, s-maxage=300';
 export const CACHE_SITEMAP = 'public, max-age=3600';
 const OTHER_ZONE = 'Otras zonas';
 const sortEs = (a, b) => a.localeCompare(b, 'es');
+const DIR_FOLD = 6; // mas de 6 tarjetas por ciudad: con JS se pliegan desde la 7.ª (todos los enlaces siguen en el HTML)
+const DIR_SEARCH_MIN = 9;
+const plural = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+const listEs = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} y ${a[a.length - 1]}`);
 
-// Agrupa por estado y ciudad. Sin estado: "Otras zonas" al final; sin ciudad: se pinta sin h3 dentro de su estado.
+// Agrupa por ciudad (§4.2): ciudad, o estado si no hay ciudad, o «Otras zonas». Mas clubes primero, luego alfabetico; «Otras zonas» al final.
+// Dentro de la ciudad, reservables primero y luego por nombre. `state` es el rotulo (vacio si coincide con la ciudad o falta).
 export function groupDirectory(clubs) {
-  const states = new Map();
+  const map = new Map();
   for (const c of clubs) {
-    const st = c.state || OTHER_ZONE;
-    if (!states.has(st)) states.set(st, new Map());
-    const cities = states.get(st);
-    const city = c.city || '';
-    if (!cities.has(city)) cities.set(city, []);
-    cities.get(city).push(c);
+    const name = c.city || c.state || OTHER_ZONE;
+    const state = c.city ? c.state || '' : '';
+    const key = `${name}|${state}`;
+    if (!map.has(key)) map.set(key, { city: name, state: state && state !== name ? state : '', other: name === OTHER_ZONE && !c.city && !c.state, clubs: [] });
+    map.get(key).clubs.push(c);
   }
-  return [...states.entries()]
-    .sort(([a], [b]) => (a === OTHER_ZONE) - (b === OTHER_ZONE) || sortEs(a, b))
-    .map(([state, cities]) => ({
-      state,
-      cities: [...cities.entries()].sort(([a], [b]) => (a === '') - (b === '') || sortEs(a, b)).map(([city, list]) => ({ city, clubs: list.sort((x, y) => sortEs(x.name, y.name)) })),
-    }));
+  const groups = [...map.values()].sort((a, b) => a.other - b.other || b.clubs.length - a.clubs.length || sortEs(a.city, b.city));
+  const used = new Set();
+  for (const g of groups) {
+    g.clubs.sort((x, y) => (y.fromHour !== null) - (x.fromHour !== null) || sortEs(x.name, y.name));
+    let id = `ciudad-${slugId(g.city)}`;
+    for (let i = 2; used.has(id); i++) id = `ciudad-${slugId(g.city)}-${i}`;
+    used.add(id);
+    g.id = id;
+  }
+  return groups;
+}
+
+// Deporte: sin `sports` en la API se asume pádel (catalogo de hoy). Con otros deportes o varios, textos genericos (§1.2).
+function dirSport(clubs) {
+  const set = new Set(clubs.flatMap((c) => c.sports || []));
+  const padelOnly = set.size === 0 || (set.size === 1 && set.has('padel'));
+  return padelOnly ? { generic: false, h1: 'Clubes de pádel en Venezuela', title: 'Clubes de pádel en Venezuela: reserva tu cancha | YoinIt', of: ' de pádel', city: (c) => `Clubes de pádel en ${c}`, q: '¿Dónde puedo jugar pádel en Venezuela?', cost: '¿Cuánto cuesta una cancha de pádel?' }
+    : { generic: true, h1: 'Clubes deportivos en Venezuela', title: 'Clubes deportivos en Venezuela: reserva tu cancha | YoinIt', of: '', city: (c) => `Clubes en ${c}`, q: '¿Dónde puedo jugar en Venezuela?', cost: '¿Cuánto cuesta una cancha?' };
+}
+
+export function dirCityText(g, sp) {
+  const n = g.clubs.length;
+  const book = g.clubs.filter((c) => c.fromHour !== null);
+  const where = g.city + (g.state && g.state !== g.city ? `, ${g.state}` : '');
+  let t = `${plural(n, `club${sp.of}`, `clubes${sp.of}`)} en ${where}.`;
+  if (book.length) {
+    const min = priceText(Math.min(...book.map((c) => c.fromHour)));
+    if (book.length === n) t += n === 1 ? ` Reserva por YoinIt desde ${min} la hora.` : ` Los ${n} reservan por YoinIt, desde ${min} la hora.`;
+    else t += ` ${book.length === 1 ? '1 reserva' : `${book.length} reservan`} por YoinIt, desde ${min} la hora.`;
+  }
+  return t;
+}
+
+function dirCard(c, sp, extra) {
+  const q = `${c.name} ${c.city || ''} ${c.state || ''}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+  const bookable = c.fromHour !== null;
+  let meta = 'Cómo llegar y partidas abiertas';
+  let tag = '';
+  if (bookable) meta = c.courts ? `${c.courts} ${c.courts === 1 ? 'cancha' : 'canchas'}${sp.of}` : 'Reserva por YoinIt';
+  else if (c.kind === 'unclaimed') { meta = 'Partidas abiertas y cómo armar la tuya'; tag = '<span class="cl-dtag">Todavía no reserva por YoinIt</span>'; }
+  else if (c.kind === 'private') { meta = 'Solo socios'; tag = `<span class="cl-dtag">${ic('lock', 14)}Club privado</span>`; }
+  const free = c.freeSlotsToday > 0 && !tag ? `<span class="cl-dtag cl-dtag--free">${plural(c.freeSlotsToday, 'hora libre hoy', 'horas libres hoy')}</span>` : '';
+  const media = c.cover
+    ? img(c.cover, { w: 480, widths: [480, 800], sizes: '(min-width: 1080px) 260px, (min-width: 768px) 30vw, 112px', width: 480, height: 300, alt: `${c.name}${c.city ? `, ${c.city}` : ''}` })
+    : placeholderSmall();
+  const price = bookable ? `<span class="cl-dprice"><small>Desde</small><b>${e(priceText(c.fromHour))} <i>la hora</i></b></span>` : '<span></span>';
+  return `<li${extra ? ' class="is-extra"' : ''} data-q="${attr(q)}"><a class="cl-dc" href="${clubPath(c.slug)}"><span class="cl-dc__img">${media}</span><span class="cl-dc__b"><h3 class="cl-dc__n">${e(c.name)}</h3><span class="cl-dc__m">${e(meta)}</span>${free}${tag}<span class="cl-dc__f">${price}<span class="cl-dc__go">Ver club ${ic('next', 16)}</span></span></span></a></li>`;
+}
+
+function dirEnd() {
+  return `<section class="cl-dend" id="app" aria-label="Descarga la app y suma tu club">
+  <div class="cl-appb"><h2 class="cl-h2">Reserva y arma partida desde la app</h2><p class="cl-txt cl-txt--s">Horas libres al momento, partidas de tu categoría y el pago resuelto. Cero grupos de WhatsApp.</p><div class="cl-appb__btns">${dlButtons()}</div></div>
+  <div class="cl-claim"><h2 class="cl-h2">¿Tienes un club?</h2><p class="cl-txt cl-txt--s">Recibe reservas, llena huecos y cobra desde YoinIt. Tu club sale en esta página y en Google con su propia ficha.</p><a class="cl-btn cl-btn--s" href="/?utm_source=yoinit_web&amp;utm_medium=directorio#contacto">Quiero sumar mi club</a></div>
+</section>`;
 }
 
 export function renderDirectory(directory) {
   const clubs = directory.clubs;
-  const title = 'Clubes de pádel en Venezuela: horas libres y partidas | YoinIt';
-  const lead = 'Mira horas libres, partidas abiertas y cómo llegar. Reservas y armas partida desde la app.';
-  // DISEÑO-PENDIENTE: el directorio no trae el deporte de cada club; el H1 asume pádel (el catálogo de hoy). Con varios deportes
-  // la API tendria que mandar `sports` y el H1 pasaria a «Clubes deportivos en Venezuela» (§7.9).
-  const h1 = 'Clubes de pádel en Venezuela';
-  const body = clubs.length
-    ? groupDirectory(clubs).map((g) => `<section class="cl-dir__g" aria-labelledby="dir-${slugId(g.state)}">
-  <h2 class="cl-h2" id="dir-${slugId(g.state)}">${e(g.state)}</h2>
-${g.cities.map((c) => `  ${c.city ? `<h3 class="cl-sh cl-dir__c">${e(c.city)}</h3>\n  ` : ''}<div class="cl-near">${nearbyCards(c.clubs)}</div>`).join('\n')}
-</section>`).join('\n')
-    : `<section class="cl-dir__empty">
-  <p class="cl-txt">Pronto verás aquí los clubes de tu ciudad.</p>
-  <div class="cl-appb__btns">${dlButtons(' cl-btn--full')}</div>
-</section>`;
-  const ld = [breadcrumb([[SITE_NAME, `${ORIGIN}/`], ['Clubes', `${ORIGIN}${CLUBS_PATH}`]])];
-  return `${head({ title, description: lead, canonical: `${ORIGIN}${CLUBS_PATH}`, robots: 'index, follow, max-image-preview:large', ld, appId: false })}
+  const sp = dirSport(clubs);
+  const bc = `<nav class="cl-bc cl-dir__bc" aria-label="Migas de pan"><a href="/">Inicio</a><span aria-hidden="true">/</span><span aria-current="page">Clubes</span></nav>`;
+  const ldBase = breadcrumb([[SITE_NAME, `${ORIGIN}/`], ['Clubes', `${ORIGIN}${CLUBS_PATH}`]]);
+  const shell = (title, description, robots, ld, inner) => `${head({ title, description, canonical: `${ORIGIN}${CLUBS_PATH}`, robots, ld, appId: false })}
 ${header({ current: 'clubes' })}
 <main id="contenido" class="cl-main">
   <div class="cl-dir">
-    <h1 class="cl-h1">${e(h1)}</h1>
-    <p class="cl-txt">${e(lead)}</p>
-${body}
+    ${bc}
+${inner}
   </div>
 </main>
-${footer(false)}`;
+${footer(false, 'club-directory.js')}`;
+
+  if (!clubs.length) {
+    const description = 'Pronto verás aquí los clubes de tu ciudad. Mientras, arma partida desde la app de YoinIt y juega donde ya juegas.';
+    return shell(sp.title, description, 'noindex, follow', [ldBase], `    <div class="cl-dempty"><h1 class="cl-h1">${e(sp.h1)}</h1><p class="cl-txt">Pronto verás aquí los clubes de tu ciudad. Mientras, arma partida desde la app y juega donde ya juegas.</p></div>
+${dirEnd()}`);
+  }
+
+  const groups = groupDirectory(clubs);
+  const N = clubs.length;
+  const cities = groups.filter((g) => !g.other).map((g) => g.city);
+  const M = cities.length;
+  const bookable = clubs.filter((c) => c.fromHour !== null);
+  const minGlobal = bookable.length ? Math.min(...bookable.map((c) => c.fromHour)) : null;
+  const minText = minGlobal !== null ? priceText(minGlobal) : null;
+  const lead = `${M ? `${plural(N, 'club', 'clubes')} en ${plural(M, 'ciudad', 'ciudades')}` : `${plural(N, 'club', 'clubes')} en Venezuela`}. Mira horas libres, partidas abiertas y cómo llegar, y reserva tu cancha desde la app.`;
+  const top = cities.slice(0, 3);
+  const description = trimTo(`${plural(N, `club${sp.of}`, `clubes${sp.of}`)} en ${top.length ? `${listEs(top)}${M > 3 ? ' y más' : ''}` : 'Venezuela'}. Mira horas libres, partidas abiertas y cómo llegar, y reserva cancha desde la app de YoinIt.`, 155);
+
+  const stats = `<dl class="cl-dstats"><div><dt>Clubes</dt><dd>${N}</dd></div><div><dt>Ciudades</dt><dd>${M}</dd></div>${minText ? `<div><dt>Desde</dt><dd>${e(minText)}<span class="cl-dstats__u">la hora</span></dd></div>` : ''}</dl>`;
+  const index = groups.length >= 2
+    ? `    <nav class="cl-dindex" aria-labelledby="dindex-t">
+      <p class="cl-lbl" id="dindex-t">Por ciudad</p>
+      <ul class="cl-dindex__list" role="list">${groups.map((g) => `<li><a class="cl-dchip" href="#${g.id}">${e(g.city)} <span>${g.clubs.length}</span></a></li>`).join('')}</ul>
+    </nav>\n`
+    : '';
+  const search = N >= DIR_SEARCH_MIN
+    ? `    <div class="cl-dsearch" role="search" hidden data-dir-search>
+      <label class="sr-only" for="dsearch">Buscar club o ciudad</label>
+      <div class="cl-dsearch__f">${ic('search', 20)}<input class="cl-dsearch__in" id="dsearch" type="search" placeholder="Nombre del club o ciudad" autocomplete="off" enterkeyhint="search"><button class="cl-dsearch__x" type="button" aria-label="Borrar búsqueda" hidden>${ic('close', 20)}</button></div>
+      <p class="cl-micro cl-dsearch__st" role="status"></p>
+    </div>\n`
+    : '';
+  const secs = groups.map((g) => {
+    const fold = g.clubs.length > DIR_FOLD;
+    const h2 = g.other ? OTHER_ZONE : sp.city(g.city);
+    return `      <section class="cl-dcity" id="${g.id}" aria-labelledby="${g.id}-t">
+        <div class="cl-dcity__h">
+          ${g.state ? `<p class="cl-lbl">${e(g.state)}</p>\n          ` : ''}<h2 class="cl-h2 cl-dcity__t" id="${g.id}-t">${e(h2)}</h2>
+          <p class="cl-txt cl-txt--s">${e(dirCityText(g, sp))}</p>
+        </div>
+        <ul class="cl-dgrid" role="list">
+${g.clubs.map((c, i) => `          ${dirCard(c, sp, fold && i >= DIR_FOLD)}`).join('\n')}
+        </ul>
+${fold ? `        <button class="cl-btn cl-btn--t cl-dmore" type="button" hidden data-dir-more>Ver los ${g.clubs.length} clubes de ${e(g.city)} ${ic('down', 18)}</button>\n` : ''}      </section>`;
+  }).join('\n');
+  const none = N >= DIR_SEARCH_MIN
+    ? `    <div class="cl-dnone" hidden data-dir-none>${ic('search', 24)}<p class="cl-h2" data-dir-none-t></p><p class="cl-txt cl-txt--s">Todavía no hay clubes ahí en YoinIt. Si juegas en uno, cuéntale al club que existimos.</p><button class="cl-btn cl-btn--t" type="button" data-dir-clear>Quitar búsqueda</button></div>\n`
+    : '';
+  const how = [
+    ['Elige club y hora', 'Entra en la página del club y mira las horas libres de los próximos 7 días.'],
+    ['Reserva en la app', 'Ves el precio exacto y si la cancha sigue libre antes de pagar.'],
+    ['Juega o arma partida', 'Si te falta gente, abre la partida y que se apunte alguien de tu categoría.'],
+  ];
+  const faq = [
+    [sp.q, `Hoy hay ${plural(N, 'club', 'clubes')} en YoinIt${M ? ` en ${listEs(cities.slice(0, 5))}${M > 5 ? ' y otras ciudades' : ''}` : ''}. Cada uno tiene su página con cómo llegar y las partidas abiertas.`],
+    minText ? [sp.cost, `En los clubes que reservan por YoinIt, la hora sale desde ${minText}. El precio cambia según el club, el día y la hora, y lo ves antes de confirmar.`] : null,
+    ['¿Puedo jugar si no tengo con quién?', 'Sí. Únete a una partida abierta en cualquiera de estos clubes o crea la tuya en la app y abre plazas para gente de tu categoría.'],
+  ].filter(Boolean);
+
+  const collection = {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    '@id': `${ORIGIN}${CLUBS_PATH}#pagina`,
+    url: `${ORIGIN}${CLUBS_PATH}`,
+    name: sp.h1,
+    description,
+    inLanguage: 'es-VE',
+    isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: `${ORIGIN}/` },
+    mainEntity: {
+      '@type': 'ItemList',
+      numberOfItems: N,
+      itemListOrder: 'https://schema.org/ItemListUnordered',
+      itemListElement: groups.flatMap((g) => g.clubs).map((c, i) => ({ '@type': 'ListItem', position: i + 1, url: clubUrl(c.slug), name: c.name })),
+    },
+  };
+
+  return shell(sp.title, description, 'index, follow, max-image-preview:large', [ldBase, collection, faqLd(faq)], `    <header class="cl-dhero">
+      <div class="cl-dhero__txt">
+        <h1 class="cl-h1">${e(sp.h1)}</h1>
+        <p class="cl-txt cl-dhero__lead">${e(lead)}</p>
+      </div>
+      ${stats}
+    </header>
+${index}${search}    <div class="cl-dcities">
+${secs}
+    </div>
+${none}    <section class="cl-dhow" aria-labelledby="dhow-t">
+      <h2 class="cl-h2" id="dhow-t">Cómo se reserva por YoinIt</h2>
+      <ol>
+${how.map(([t, p]) => `        <li><h3>${e(t)}</h3><p>${e(p)}</p></li>`).join('\n')}
+      </ol>
+    </section>
+    <section class="cl-dfaq" aria-labelledby="dfaq-t">
+      <h2 class="cl-h2" id="dfaq-t">Preguntas frecuentes</h2>
+      <div class="cl-faq">
+${faq.map(([q, a], i) => `        <details${i === 0 ? ' open' : ''}><summary>${e(q)}${ic('down')}</summary><p class="cl-txt cl-txt--s">${e(a)}</p></details>`).join('\n')}
+      </div>
+    </section>
+${dirEnd()}`);
 }
 
 const slugId = (text) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'zona';
