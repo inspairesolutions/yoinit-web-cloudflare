@@ -193,6 +193,8 @@ export function parseDirectory(raw) {
 // Valida `?part=live`. Descarta lo que no encaje; nunca lanza. null = respuesta inservible.
 export function parseLive(raw, now = new Date()) {
   if (!raw || typeof raw !== 'object') return null;
+  // `{state:'not_found'}` (200): el club dejo de ser visible entre el perfil y el vivo. Se trata como vivo no disponible.
+  if (raw.state === 'not_found') return null;
   const generatedAt = typeof raw.generated_at === 'string' && !Number.isNaN(Date.parse(raw.generated_at)) ? new Date(raw.generated_at) : null;
   const days = [];
   for (const d of Array.isArray(raw.days) ? raw.days : []) {

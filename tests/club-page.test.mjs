@@ -120,6 +120,7 @@ test('parseLive: descarta lo que no encaja, ordena y recorta', () => {
   assert.equal(JSON.stringify(l).includes('Pedro'), false);
   assert.equal(JSON.stringify(l).includes('secreto'), false);
   assert.equal(parseLive('x'), null);
+  assert.equal(parseLive({ state: 'not_found' }, NOW), null, 'live de un club ya no visible');
 });
 
 test('slugs: formato y palabras reservadas', () => {
