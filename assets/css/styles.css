@@ -10,6 +10,20 @@
   --yo-muted: #8896A6;
   --yo-line: rgba(255,255,255,.14);
   --yo-warn: #F2C14E;
+  /* Landing de club (assets/css/club.css): tokens de DESIGN.md §1 que faltaban en la web. */
+  --yo-on-acid: #12181F;
+  --yo-accent-fg: #CAFE40;
+  --yo-text-2: #C3CDD8;
+  --yo-faint: #5F6E7E;
+  --yo-ok: #4ADE9B;
+  --yo-ok-bg: rgba(74,222,155,.15);
+  --yo-error: #FF6B5A;
+  --yo-line-2: rgba(255,255,255,.22);
+  --yo-focus: rgba(202,254,64,.15);
+  --yo-scrim: rgba(6,9,13,.66);
+  /* El QR es la unica superficie blanca de la web: un codigo necesita fondo claro para leerse. */
+  --yo-qr-bg: #FFFFFF;
+  --yo-qr-fg: #12181F;
 }
 
 [hidden] { display: none !important; }
