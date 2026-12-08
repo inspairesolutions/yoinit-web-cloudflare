@@ -665,40 +665,197 @@ test('parseDirectory: copia la lista cerrada, valida slug y rutas de foto, nunca
   assert.equal(parseDirectory(null), null);
 });
 
-test('directorio /clubes/: 200 indexable, h1, agrupado por estado y ciudad, cache y sin signos de admiracion', async () => {
+const dirHtml = async (directory) => {
+  const res = await call('/clubes/', env, { ...TABLE, __directory: directory });
+  assert.equal(res.status, 200);
+  return res.text();
+};
+const manyDirectory = (n, extra = {}) => ({
+  clubs: Array.from({ length: n }, (_, i) => ({
+    slug: `club-${i}`, name: `Club ${String(i).padStart(2, '0')}`, city: i < 8 ? 'Valencia' : `Ciudad ${i}`, state: i < 8 ? 'Carabobo' : 'Aragua',
+    cover: null, photos: [], courts: i % 2 ? 3 : 0, from_hour_usd: i % 2 ? 10 + i : null, lastmod: '2026-12-01T10:00:00+00:00', ...extra,
+  })),
+});
+
+test('directorio /clubes/: 200 indexable, un h1, un h2 por ciudad, cache, title de 56 y sin signos de admiracion', async () => {
   const res = await call('/clubes/');
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('X-Robots-Tag'), null);
   assert.equal(res.headers.get('Cache-Control'), 'public, max-age=0, s-maxage=300');
   const html = await res.text();
-  assert.match(html, /<title>Clubes de pádel en Venezuela: horas libres y partidas \| YoinIt<\/title>/);
+  const title = 'Clubes de pádel en Venezuela: reserva tu cancha | YoinIt';
+  assert.equal(title.length, 56);
+  assert.match(html, new RegExp(`<title>${title.replace('|', '\\|')}</title>`));
   assert.match(html, /<link rel="canonical" href="https:\/\/yoinit\.app\/clubes\/">/);
   assert.match(html, /<meta name="robots" content="index, follow, max-image-preview:large">/);
   assert.equal((html.match(/<h1[\s>]/g) || []).length, 1);
   assert.match(html, /<h1[^>]*>Clubes de pádel en Venezuela<\/h1>/);
-  assert.ok(text(html).includes('Mira horas libres, partidas abiertas y cómo llegar. Reservas y armas partida desde la app.'));
+  // 3 ciudades: Caracas (3 clubes) primero, luego Lechería, «Otras zonas» al final; el estado va de rotulo
   const h2 = [...html.matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1]);
-  assert.deepEqual(h2, ['Anzoátegui', 'Miranda', 'Otras zonas']);
-  assert.deepEqual([...html.matchAll(/<h3[^>]*>([^<]*)<\/h3>/g)].map((m) => m[1]), ['Lechería', 'Caracas']);
+  assert.deepEqual(h2, ['Clubes de pádel en Caracas', 'Clubes de pádel en Lechería', 'Otras zonas', 'Cómo se reserva por YoinIt', 'Preguntas frecuentes', 'Reserva y arma partida desde la app', '¿Tienes un club?']);
+  assert.match(html, /<p class="cl-lbl">Miranda<\/p>/);
+  assert.match(html, /<p class="cl-lbl">Anzoátegui<\/p>/);
+  assert.match(html, /<section class="cl-dcity" id="ciudad-caracas"/);
+  assert.match(html, /<a class="cl-dchip" href="#ciudad-caracas">Caracas <span>3<\/span><\/a>/);
+  assert.match(html, /<a class="cl-dchip" href="#ciudad-otras-zonas">Otras zonas <span>1<\/span><\/a>/);
+  // h3 = nombre del club; reservables primero dentro de la ciudad
+  assert.deepEqual([...html.matchAll(/<h3 class="cl-dc__n">([^<]*)<\/h3>/g)].map((m) => m[1]), ['CCS Pádel Club', 'Canchas El Cafetal', 'Valle Arriba Athletic Club', 'Pádel Lechería', 'Club sin zona']);
+  assert.deepEqual([...html.matchAll(/<h3>([^<]*)<\/h3>/g)].map((m) => m[1]), ['Elige club y hora', 'Reserva en la app', 'Juega o arma partida']);
   for (const slug of ['ccs-padel-club', 'canchas-el-cafetal', 'valle-arriba-athletic-club', 'padel-lecheria', 'club-sin-zona']) assert.match(html, new RegExp(`href="/clubes/${slug}/"`));
-  assert.ok(text(html).includes('4 canchas · desde $20'));
-  assert.doesNotMatch(text(html), /!/);
-  assert.equal(ldBlocks(html)[0]['@type'], 'BreadcrumbList');
+  const t = text(html);
+  assert.ok(t.includes('4 canchas de pádel'));
+  assert.ok(t.includes('2 canchas de pádel'));
+  assert.ok(t.includes('Cómo llegar y partidas abiertas'));
+  assert.match(html, /<dl class="cl-dstats"><div><dt>Clubes<\/dt><dd>5<\/dd><\/div><div><dt>Ciudades<\/dt><dd>2<\/dd><\/div><div><dt>Desde<\/dt><dd>\$15<span class="cl-dstats__u">la hora<\/span><\/dd><\/div><\/dl>/);
+  assert.ok(t.includes('5 clubes en 2 ciudades. Mira horas libres, partidas abiertas y cómo llegar, y reserva tu cancha desde la app.'));
+  // textos de ciudad: hechos de los datos (Caracas 1 de 3 reserva; Lechería 1 de 1; Otras zonas k=0)
+  assert.ok(t.includes('3 clubes de pádel en Caracas, Miranda. 1 reserva por YoinIt, desde $20 la hora.'));
+  assert.ok(t.includes('1 club de pádel en Lechería, Anzoátegui. Reserva por YoinIt desde $15 la hora.'));
+  assert.ok(t.includes('1 club de pádel en Otras zonas.'));
+  // sin buscador a la vista con 5 clubes, sin plegado, sin campos de backend
+  assert.doesNotMatch(html, /data-dir-search|data-dir-more|is-extra|cl-dtag/);
+  assert.match(html, /<section class="cl-dend" id="app"/);
+  assert.match(html, /href="\/\?utm_source=yoinit_web&amp;utm_medium=directorio#contacto">Quiero sumar mi club</);
+  assert.match(html, /<a class="cl-hdr-cta" href="#app">Descargar<\/a>/);
+  assert.match(html, /src="\/assets\/js\/club-directory\.js\?v=/);
+  assert.doesNotMatch(t, /!/);
   assert.match(html, /aria-current="page">Clubes<\/a>/);
-  // el id del club solo aparece dentro de rutas de foto
   for (const m of html.matchAll(new RegExp(fx.CLUB_ID, 'g'))) assert.equal(html.slice(m.index - 12, m.index), '/img/clubes/');
 });
 
-test('directorio /clubes/: vacio con lead y tiendas; API caida = 503 sin cache', async () => {
+test('directorio /clubes/: JSON-LD BreadcrumbList, CollectionPage con ItemList en el orden del HTML y FAQPage con el mismo texto', async () => {
+  const html = await dirHtml(clone(fx.directory));
+  const ld = ldBlocks(html);
+  assert.deepEqual(ld.map((b) => b['@type']), ['BreadcrumbList', 'CollectionPage', 'FAQPage']);
+  const col = ld[1];
+  assert.equal(col['@id'], 'https://yoinit.app/clubes/#pagina');
+  assert.equal(col.mainEntity['@type'], 'ItemList');
+  assert.equal(col.mainEntity.numberOfItems, 5);
+  assert.deepEqual(col.mainEntity.itemListElement.map((i) => i.position), [1, 2, 3, 4, 5]);
+  assert.deepEqual(col.mainEntity.itemListElement.map((i) => i.url), ['ccs-padel-club', 'canchas-el-cafetal', 'valle-arriba-athletic-club', 'padel-lecheria', 'club-sin-zona'].map((s) => `https://yoinit.app/clubes/${s}/`));
+  assert.deepEqual(Object.keys(col.mainEntity.itemListElement[0]).sort(), ['@type', 'name', 'position', 'url']);
+  assert.equal(JSON.stringify(ld).includes('aggregateRating'), false);
+  const hrefs = [...html.matchAll(/<a class="cl-dc" href="([^"]+)"/g)].map((m) => `https://yoinit.app${m[1]}`);
+  assert.deepEqual(hrefs, col.mainEntity.itemListElement.map((i) => i.url));
+  const faq = ld[2].mainEntity;
+  assert.equal(faq.length, 3);
+  assert.equal(faq[0].name, '¿Dónde puedo jugar pádel en Venezuela?');
+  assert.equal(faq[0].acceptedAnswer.text, 'Hoy hay 5 clubes en YoinIt en Caracas y Lechería. Cada uno tiene su página con cómo llegar y las partidas abiertas.');
+  for (const q of faq) assert.ok(text(html).includes(q.acceptedAnswer.text), q.name);
+  assert.ok(col.description.length <= 155);
+  assert.match(html, new RegExp(`<meta name="description" content="${col.description}">`));
+});
+
+test('directorio /clubes/: muchos clubes (>6 en una ciudad) pliega con boton pero deja todos los enlaces; buscador desde 9', async () => {
+  const html = await dirHtml(manyDirectory(12));
+  assert.equal((html.match(/<a class="cl-dc" href=/g) || []).length, 12);
+  assert.equal((html.match(/<li class="is-extra"/g) || []).length, 2, 'Valencia tiene 8: 2 plegadas');
+  assert.match(html, /<button class="cl-btn cl-btn--t cl-dmore" type="button" hidden data-dir-more>Ver los 8 clubes de Valencia /);
+  assert.match(html, /<div class="cl-dsearch" role="search" hidden data-dir-search>/);
+  assert.match(html, /<label class="sr-only" for="dsearch">Buscar club o ciudad<\/label>/);
+  assert.match(html, /<div class="cl-dnone" hidden data-dir-none>/);
+  assert.match(html, /data-q="club 00 valencia carabobo"/);
+  // exactamente 8 clubes: sin plegar; 9 clubes: aparece el buscador
+  assert.doesNotMatch(await dirHtml(manyDirectory(6)), /data-dir-more|data-dir-search/);
+  assert.doesNotMatch(await dirHtml(manyDirectory(8)), /data-dir-search/);
+  assert.match(await dirHtml(manyDirectory(9)), /data-dir-search/);
+});
+
+test('directorio /clubes/: sin kind, free_slots_today ni sports se ve como hoy; con ellos suma etiquetas, pildora y H1 generico', async () => {
+  const base = clone(fx.directory);
+  const hoy = await dirHtml(base);
+  assert.doesNotMatch(hoy, /cl-dtag|Club privado|libres hoy/);
+  const rich = clone(fx.directory);
+  Object.assign(rich.clubs[0], { free_slots_today: 11 });
+  Object.assign(rich.clubs[1], { kind: 'unclaimed' });
+  Object.assign(rich.clubs[2], { kind: 'private' });
+  const html = await dirHtml(rich);
+  const t = text(html);
+  assert.ok(t.includes('11 horas libres hoy'));
+  assert.match(html, /<span class="cl-dtag cl-dtag--free">11 horas libres hoy<\/span>/);
+  assert.equal((html.match(/cl-dtag--free/g) || []).length, 1, 'un unico acido');
+  assert.ok(t.includes('Todavía no reserva por YoinIt') && t.includes('Partidas abiertas y cómo armar la tuya'));
+  assert.ok(t.includes('Club privado') && t.includes('Solo socios'));
+  rich.clubs[0].free_slots_today = 1;
+  assert.ok(text(await dirHtml(rich)).includes('1 hora libre hoy'));
+  // con varios deportes: textos genericos
+  const multi = clone(fx.directory);
+  multi.clubs[0].sports = ['padel', 'tenis'];
+  const m = await dirHtml(multi);
+  assert.match(m, /<h1[^>]*>Clubes deportivos en Venezuela<\/h1>/);
+  assert.match(m, /<title>Clubes deportivos en Venezuela: reserva tu cancha \| YoinIt<\/title>/);
+  assert.match(m, /<h2[^>]*>Clubes en Caracas<\/h2>/);
+  // solo pádel declarado = igual que hoy
+  const only = clone(fx.directory);
+  only.clubs.forEach((c) => { c.sports = ['padel']; });
+  assert.match(await dirHtml(only), /<h1[^>]*>Clubes de pádel en Venezuela<\/h1>/);
+});
+
+test('parseDirectory: kind, free_slots_today y sports opcionales y saneados', () => {
+  const d = parseDirectory({ clubs: [
+    { slug: 'club-a', name: 'A', kind: 'private', free_slots_today: 4, sports: ['padel', 'Mal Slug', 3] },
+    { slug: 'club-b', name: 'B', kind: 'otro', free_slots_today: 0 },
+    { slug: 'club-c', name: 'C' },
+  ] });
+  assert.deepEqual([d.clubs[0].kind, d.clubs[0].freeSlotsToday, d.clubs[0].sports], ['private', 4, ['padel']]);
+  assert.deepEqual([d.clubs[1].kind, d.clubs[1].freeSlotsToday, d.clubs[1].sports], [null, null, []]);
+  assert.deepEqual([d.clubs[2].kind, d.clubs[2].freeSlotsToday, d.clubs[2].sports], [null, null, []]);
+});
+
+test('directorio /clubes/: textos de ciudad (las 4 ramas), singulares y orden', async () => {
+  const mk = (clubs) => ({ clubs: clubs.map((c, i) => ({ slug: `club-x${i}`, name: c[0], city: 'Mérida', state: 'Mérida', cover: null, photos: [], courts: 0, from_hour_usd: c[1], lastmod: null })) });
+  const one = text(await dirHtml({ clubs: [{ slug: 'club-uno', name: 'Uno', city: 'Mérida', state: 'Mérida', cover: null, photos: [], courts: 1, from_hour_usd: 12.5, lastmod: null }] }));
+  assert.ok(one.includes('1 cancha de pádel'));
+  assert.ok(one.includes('1 club de pádel en Mérida. Reserva por YoinIt desde $12,50 la hora.'), 'estado = ciudad no se repite');
+  assert.ok(one.includes('1 club en 1 ciudad.'));
+  const all = text(await dirHtml(mk([['Uno', 10], ['Dos', 8]])));
+  assert.ok(all.includes('2 clubes de pádel en Mérida. Los 2 reservan por YoinIt, desde $8 la hora.'));
+  const some = text(await dirHtml(mk([['Uno', 10], ['Dos', null], ['Tres', 14]])));
+  assert.ok(some.includes('2 reservan por YoinIt, desde $10 la hora.'));
+  const none = await dirHtml(mk([['Uno', null], ['Dos', null]]));
+  assert.ok(text(none).includes('2 clubes de pádel en Mérida.') && !text(none).includes('por YoinIt, desde'));
+  assert.doesNotMatch(none, /<dt>Desde<\/dt>/, 'sin precio: dos celdas');
+  assert.doesNotMatch(none, /¿Cuánto cuesta/, 'FAQ solo con dato');
+  assert.doesNotMatch(none, /class="cl-dindex"/, 'indice solo con 2 o mas ciudades');
+  assert.doesNotMatch(none, /<p class="cl-lbl">Mérida<\/p>/);
+  // todo en «Otras zonas»: sin ciudades
+  const zone = text(await dirHtml({ clubs: [{ slug: 'club-z', name: 'Z', city: null, state: null, cover: null, photos: [], courts: 0, from_hour_usd: null, lastmod: null }] }));
+  assert.ok(zone.includes('1 club en Venezuela. Mira horas libres'));
+  // mismo ciudad en dos estados: ids distintos
+  const dup = await dirHtml({ clubs: [
+    { slug: 'club-p', name: 'P', city: 'Santa Rita', state: 'Aragua', cover: null, photos: [], courts: 0, from_hour_usd: null, lastmod: null },
+    { slug: 'club-q', name: 'Q', city: 'Santa Rita', state: 'Zulia', cover: null, photos: [], courts: 0, from_hour_usd: null, lastmod: null },
+  ] });
+  assert.match(dup, /id="ciudad-santa-rita"/);
+  assert.match(dup, /id="ciudad-santa-rita-2"/);
+});
+
+test('directorio /clubes/: vacio = noindex, follow, sin marcador ni FAQ, con cierre; API caida = 503 sin cache', async () => {
   const vacio = await call('/clubes/', env, { __directory: { clubs: [] } });
   assert.equal(vacio.status, 200);
-  const t = text(await vacio.text());
-  assert.ok(t.includes('Pronto verás aquí los clubes de tu ciudad.') && t.includes('Descargar para iPhone'));
+  const html = await vacio.text();
+  const t = text(html);
+  assert.match(html, /<meta name="robots" content="noindex, follow">/);
+  assert.ok(t.includes('Pronto verás aquí los clubes de tu ciudad. Mientras, arma partida desde la app y juega donde ya juegas.'));
+  assert.ok(t.includes('Descargar para iPhone') && t.includes('¿Tienes un club?'));
+  assert.doesNotMatch(html, /cl-dstats|cl-dindex|cl-dcity"|cl-dhow|cl-dfaq/);
+  assert.deepEqual(ldBlocks(html).map((b) => b['@type']), ['BreadcrumbList']);
   const roto = await call('/clubes/', env, { __directory: 'boom' });
   assert.equal(roto.status, 503);
   assert.equal(roto.headers.get('Cache-Control'), 'no-store');
   assert.equal(roto.headers.get('X-Robots-Tag'), 'noindex');
   assert.match(await roto.text(), /No pudimos cargar los clubes ahora/);
+});
+
+test('landing de club: «Ver todos los clubes» ancla a la ciudad del club en el directorio', () => {
+  const html = renderClubPage(active(), activeLive(), { now: NOW });
+  assert.match(html, /<a class="cl-more" href="\/clubes\/#ciudad-caracas">Ver todos los clubes<\/a>/);
+});
+
+test('club-directory.js: sin hex, pequeno y sin dependencias', () => {
+  const js = read('assets/js/club-directory.js');
+  assert.ok(js.length < 2600);
+  assert.doesNotMatch(js, /#[0-9a-fA-F]{6}\b|^import /m);
 });
 
 test('/sitemap-clubes.xml: urlset con imagenes, lastmod, /clubes/ y solo clubes del directorio', async () => {
