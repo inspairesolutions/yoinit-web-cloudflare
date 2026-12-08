@@ -1,7 +1,7 @@
-import { loadLive, loadProfile, isValidSlug } from '../_lib/clubData.js';
+import { loadDirectory, loadLive, loadProfile, isValidSlug } from '../_lib/clubData.js';
 import {
-  CACHE_PAGE_DEGRADED, CACHE_PAGE_OK, CACHE_PRIVATE, CACHE_STATE, CSP, CLUBS_PATH,
-  renderClubPage, renderGone, renderIntermediate, renderNotFound, renderUnavailable,
+  CACHE_DIRECTORY, CACHE_PAGE_DEGRADED, CACHE_PAGE_OK, CACHE_PRIVATE, CACHE_STATE, CSP, CLUBS_PATH,
+  renderClubPage, renderDirectory, renderGone, renderIntermediate, renderNotFound, renderUnavailable,
 } from '../_lib/clubPage.js';
 
 // Landing publica por club: /clubes/<slug>/ y las paginas intermedias /clubes/<slug>/reservar|crear/.
@@ -49,8 +49,12 @@ export async function onRequest({ request, env, params, waitUntil }) {
   }
 
   const parts = [].concat(params.path ?? []).filter(Boolean);
-  // DISEÑO-PENDIENTE: /clubes/ (directorio) es la tarea W2; hasta entonces responde la pagina "no esta".
-  if (!parts.length) return html(request, renderNotFound(), 404, CACHE_STATE, NOINDEX);
+  if (!parts.length) {
+    // Directorio /clubes/ (§7.9). Si la API falla: 503 sin cache (nunca un directorio vacio que parezca real).
+    const dir = await loadDirectory(env, { cache: edgeCache() });
+    if (!dir.ok) return html(request, renderUnavailable({ directory: true }), 503, 'no-store', { ...NOINDEX, 'Retry-After': '30' });
+    return html(request, renderDirectory(dir.directory), 200, CACHE_DIRECTORY);
+  }
   const slug = parts[0];
   const action = parts[1] ?? null;
   if (parts.length > 2 || (action && action !== 'reservar' && action !== 'crear') || !isValidSlug(slug)) {

@@ -198,6 +198,12 @@
 .cl-footer nav { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .cl-footer nav a, .cl-footer .cookie-prefs { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--yo-text-2); font: 600 14px/1 'Plus Jakarta Sans', sans-serif; }
 
+/* directorio /clubes/ */
+.cl-dir { display: flex; flex-direction: column; gap: 14px; max-width: 1200px; margin: 0 auto; padding: 32px 20px 40px; }
+.cl-dir__g { display: flex; flex-direction: column; gap: 14px; margin-top: 18px; }
+.cl-dir__c { color: var(--yo-muted); margin-top: 4px; }
+.cl-dir__empty { display: flex; flex-direction: column; gap: 14px; max-width: 560px; margin-top: 8px; }
+
 /* paginas de estado e intermedia */
 .cl-main--state { padding-bottom: 24px; }
 .cl-state { display: flex; flex-direction: column; gap: 14px; max-width: 560px; margin: 0 auto; padding: 40px 20px 32px; }
@@ -240,6 +246,7 @@
   .cl-ctas { flex-direction: row; }
   .cl-ctas .cl-btn--full { width: auto; flex: 1; }
   .cl-state { padding-top: 64px; }
+  .cl-dir { padding: 48px 32px 56px; }
 }
 
 /* ---------- escritorio: dos columnas, aside pegajoso, mosaico ---------- */

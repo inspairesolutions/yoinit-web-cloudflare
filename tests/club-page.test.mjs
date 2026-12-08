@@ -28,6 +28,10 @@ const activeLive = () => parseLive(clone(fx.activeLive), NOW);
 function api(table, { calls = [] } = {}) {
   return async (url, init) => {
     const u = new URL(url);
+    if (u.searchParams.get('list') === 'directory') {
+      calls.push({ list: 'directory', key: init?.headers?.['x-yoinit-web'] });
+      return table.__directory === undefined || table.__directory === 'boom' ? new Response('{}', { status: 500 }) : new Response(JSON.stringify(table.__directory), { status: 200 });
+    }
     calls.push({ slug: u.searchParams.get('slug'), part: u.searchParams.get('part'), key: init?.headers?.['x-yoinit-web'] });
     const entry = table[u.searchParams.get('slug')];
     const body = entry?.[u.searchParams.get('part')];
@@ -38,6 +42,7 @@ function api(table, { calls = [] } = {}) {
 }
 const env = { CLUB_PAGE_API_URL: 'https://x.supabase.co/functions/v1/public-club-page', CLUB_PAGE_API_KEY: 'k', ASSETS: { fetch: async () => new Response('x') } };
 const TABLE = {
+  __directory: fx.directory,
   'ccs-padel-club': { profile: fx.activeProfile, live: fx.activeLive },
   'canchas-el-cafetal': { profile: fx.unclaimedProfile, live: fx.unclaimedLive },
   'valle-arriba-athletic-club': { profile: fx.privateProfile, live: fx.privateLive },
@@ -414,9 +419,10 @@ test('categoria corta y accion de enlace validada', () => {
 test('Function: matriz de estados de la tabla 4.1', async () => {
   const r = {};
   for (const [k, p] of Object.entries({ ok: '/clubes/ccs-padel-club/', sin: '/clubes/canchas-el-cafetal/', priv: '/clubes/valle-arriba-athletic-club/', gone: '/clubes/padel-las-mercedes/', nf: '/clubes/no-existe/', red: '/clubes/viejo-slug/', roto: '/clubes/club-roto/', reservado: '/clubes/clubes/', raro: '/clubes/ccs-padel-club/otra/', dir: '/clubes/' })) r[k] = await call(p);
-  assert.deepEqual(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.status])), { ok: 200, sin: 200, priv: 200, gone: 410, nf: 404, red: 301, roto: 503, reservado: 404, raro: 404, dir: 404 });
+  assert.deepEqual(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.status])), { ok: 200, sin: 200, priv: 200, gone: 410, nf: 404, red: 301, roto: 503, reservado: 404, raro: 404, dir: 200 });
   assert.equal(r.red.headers.get('Location'), '/clubes/ccs-padel-club/');
-  for (const k of ['gone', 'nf', 'roto', 'reservado', 'raro', 'dir']) assert.equal(r[k].headers.get('X-Robots-Tag'), 'noindex', k);
+  for (const k of ['gone', 'nf', 'roto', 'reservado', 'raro']) assert.equal(r[k].headers.get('X-Robots-Tag'), 'noindex', k);
+  assert.equal(r.dir.headers.get('X-Robots-Tag'), null);
   assert.match(await r.gone.text(), /Pádel Las Mercedes cerró/);
   const nf = await r.nf.text();
   assert.match(nf, /Este club no está en YoinIt ahora/);
@@ -628,4 +634,102 @@ test('WhatsApp y telefono solo en Contacto/aside, nunca en portada ni barra fija
   assert.match(html, /https:\/\/wa\.me\/584141234567\?text=Hola%2C%20te%20escribo%20desde%20YoinIt\./);
   assert.match(html, /href="tel:\+584121234567"/);
   assert.match(html, /waze\.com\/ul\?ll=10\.4969,-66\.8495&amp;navigate=yes/);
+});
+
+// ---------------------------------------------------------------- W2: directorio y sitemap de clubes
+
+test('parseDirectory: copia la lista cerrada, valida slug y rutas de foto, nunca lanza', () => {
+  const d = parseDirectory(clone(fx.directory));
+  assert.equal(d.clubs.length, 5);
+  assert.equal(d.clubs[0].photos.length, 5);
+  assert.equal(d.clubs[0].lastmod, '2026-12-08');
+  assert.equal(d.clubs[1].courts, null, '0 canchas = ausente');
+  assert.equal(d.clubs[2].courts, null);
+  const raw = clone(fx.directory);
+  raw.clubs.push({ slug: 'Mal Slug', name: 'X' }, { slug: 'clubes', name: 'Reservado' }, null, { slug: 'otro-club', name: 'Otro', cover: 'https://evil.example/x.jpg', photos: ['../x', 'a/b'], payout_account: 'S', lastmod: 'ayer' });
+  const e2 = parseDirectory(raw);
+  assert.equal(e2.clubs.length, 6);
+  assert.equal(e2.clubs[5].cover, null);
+  assert.deepEqual(e2.clubs[5].photos, []);
+  assert.equal(e2.clubs[5].lastmod, null);
+  assert.equal(JSON.stringify(e2).includes('payout'), false);
+  assert.equal(parseDirectory({}), null);
+  assert.equal(parseDirectory(null), null);
+});
+
+test('directorio /clubes/: 200 indexable, h1, agrupado por estado y ciudad, cache y sin signos de admiracion', async () => {
+  const res = await call('/clubes/');
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('X-Robots-Tag'), null);
+  assert.equal(res.headers.get('Cache-Control'), 'public, max-age=0, s-maxage=300');
+  const html = await res.text();
+  assert.match(html, /<title>Clubes de pádel en Venezuela: horas libres y partidas \| YoinIt<\/title>/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/yoinit\.app\/clubes\/">/);
+  assert.match(html, /<meta name="robots" content="index, follow, max-image-preview:large">/);
+  assert.equal((html.match(/<h1[\s>]/g) || []).length, 1);
+  assert.match(html, /<h1[^>]*>Clubes de pádel en Venezuela<\/h1>/);
+  assert.ok(text(html).includes('Mira horas libres, partidas abiertas y cómo llegar. Reservas y armas partida desde la app.'));
+  const h2 = [...html.matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1]);
+  assert.deepEqual(h2, ['Anzoátegui', 'Miranda', 'Otras zonas']);
+  assert.deepEqual([...html.matchAll(/<h3[^>]*>([^<]*)<\/h3>/g)].map((m) => m[1]), ['Lechería', 'Caracas']);
+  for (const slug of ['ccs-padel-club', 'canchas-el-cafetal', 'valle-arriba-athletic-club', 'padel-lecheria', 'club-sin-zona']) assert.match(html, new RegExp(`href="/clubes/${slug}/"`));
+  assert.ok(text(html).includes('4 canchas · desde $20'));
+  assert.doesNotMatch(text(html), /!/);
+  assert.equal(ldBlocks(html)[0]['@type'], 'BreadcrumbList');
+  assert.match(html, /aria-current="page">Clubes<\/a>/);
+  // el id del club solo aparece dentro de rutas de foto
+  for (const m of html.matchAll(new RegExp(fx.CLUB_ID, 'g'))) assert.equal(html.slice(m.index - 12, m.index), '/img/clubes/');
+});
+
+test('directorio /clubes/: vacio con lead y tiendas; API caida = 503 sin cache', async () => {
+  const vacio = await call('/clubes/', env, { __directory: { clubs: [] } });
+  assert.equal(vacio.status, 200);
+  const t = text(await vacio.text());
+  assert.ok(t.includes('Pronto verás aquí los clubes de tu ciudad.') && t.includes('Descargar para iPhone'));
+  const roto = await call('/clubes/', env, { __directory: 'boom' });
+  assert.equal(roto.status, 503);
+  assert.equal(roto.headers.get('Cache-Control'), 'no-store');
+  assert.equal(roto.headers.get('X-Robots-Tag'), 'noindex');
+  assert.match(await roto.text(), /No pudimos cargar los clubes ahora/);
+});
+
+test('/sitemap-clubes.xml: urlset con imagenes, lastmod, /clubes/ y solo clubes del directorio', async () => {
+  const { onRequest: sm } = await import('../functions/sitemap-clubes.xml.js');
+  const orig = globalThis.fetch;
+  globalThis.fetch = api(TABLE);
+  let res;
+  try {
+    res = await sm({ request: new Request('https://yoinit.app/sitemap-clubes.xml'), env });
+  } finally {
+    globalThis.fetch = orig;
+  }
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('Content-Type'), /^application\/xml/);
+  assert.equal(res.headers.get('Cache-Control'), 'public, max-age=3600');
+  const xml = await res.text();
+  assert.match(xml, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9" xmlns:image="http:\/\/www\.google\.com\/schemas\/sitemap-image\/1\.1">/);
+  assert.match(xml, /<url><loc>https:\/\/yoinit\.app\/clubes\/<\/loc><lastmod>2026-12-08<\/lastmod><\/url>/);
+  assert.equal((xml.match(/<url>/g) || []).length, 6);
+  const ccs = xml.match(/<url><loc>https:\/\/yoinit\.app\/clubes\/ccs-padel-club\/<\/loc>.*?<\/url>/)[0];
+  assert.match(ccs, /<lastmod>2026-12-08<\/lastmod>/);
+  assert.equal((ccs.match(/<image:image>/g) || []).length, 5);
+  assert.match(ccs, new RegExp(`<image:loc>https://yoinit\\.app/img/clubes/${fx.CLUB_ID}/00000001-aaaa-4bbb-8ccc-dddddddddddd\\.webp\\?w=1200</image:loc>`));
+  assert.equal(xml.includes('reservar'), false);
+  const bad = await sm({ request: new Request('https://yoinit.app/sitemap-clubes.xml'), env: {} });
+  assert.equal(bad.status, 503);
+  assert.equal(bad.headers.get('Cache-Control'), 'no-store');
+  assert.equal((await sm({ request: new Request('https://yoinit.app/sitemap-clubes.xml', { method: 'POST' }), env })).status, 405);
+});
+
+test('W2: sitemap.xml, llms.txt, robots.txt y enlace Clubes en cabeceras y pies', () => {
+  assert.match(read('sitemap.xml'), /<loc>https:\/\/yoinit\.app\/clubes\/<\/loc>/);
+  assert.match(read('llms.txt'), /\[Clubes\]\(https:\/\/yoinit\.app\/clubes\/\): página de cada club con horas libres, partidas abiertas y cómo llegar\./);
+  assert.match(read('robots.txt'), /Sitemap: https:\/\/yoinit\.app\/sitemap-clubes\.xml\n?$/);
+  assert.match(read('robots.txt'), /Sitemap: https:\/\/yoinit\.app\/sitemap\.xml\n/);
+  assert.equal((read('categorias/index.html').match(/href="\.\.\/clubes\/">Clubes</g) || []).length, 2);
+  assert.match(read('index.html'), /<a href="\.\/clubes\/" class="layout-243">Clubes<\/a>/);
+  const open = read('functions/_lib/openMatches.js');
+  assert.equal((open.match(/<a href="\/clubes\/">Clubes<\/a>/g) || []).length, 2);
+  // el boton "Ver clubes" de las paginas de estado ya apunta a un directorio que existe
+  assert.equal(read('functions/_lib/clubPage.js').includes('DISEÑO-PENDIENTE: /clubes/'), false);
 });

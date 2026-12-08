@@ -970,7 +970,6 @@ export function renderNotFound() {
     description: 'Puede que el club haya cambiado de enlace o que ya no reciba reservas por aquí.',
     h1: 'Este club no está en YoinIt ahora',
     text: 'Puede que haya cambiado de enlace o que ya no reciba reservas por aquí.',
-    // DISEÑO-PENDIENTE: /clubes/ (directorio, tarea W2) todavia no existe; hasta entonces este boton cae en esta misma pagina.
     body: `<a class="cl-btn cl-btn--p cl-btn--full" href="${CLUBS_PATH}">Ver clubes</a>`,
   });
 }
@@ -988,11 +987,13 @@ export function renderGone(profile) {
   });
 }
 
-export function renderUnavailable() {
+export function renderUnavailable({ directory = false } = {}) {
+  // DISEÑO-PENDIENTE: el 503 de §7.10 solo define el copy del club; el del directorio es la variante minima («los clubes»).
+  const what = directory ? 'los clubes' : 'este club';
   return statePage({
-    title: 'No pudimos cargar este club ahora | YoinIt',
-    description: 'No pudimos cargar este club ahora. Vuelve a intentarlo en un minuto.',
-    h1: 'No pudimos cargar este club ahora',
+    title: `No pudimos cargar ${what} ahora | YoinIt`,
+    description: `No pudimos cargar ${what} ahora. Vuelve a intentarlo en un minuto.`,
+    h1: `No pudimos cargar ${what} ahora`,
     text: 'Vuelve a intentarlo en un minuto.',
   });
 }
@@ -1036,4 +1037,78 @@ ${bodyOpen(header({ current: 'inter' }), ` data-page="inter" data-slug="${attr(s
 </main>
 ${footer(deepLinks)}`;
   return html.replace('<a class="cl-hdr-cta" href="/#descargas">Descargar</a>', '');
+}
+
+// ---------------------------------------------------------------- directorio /clubes/ y sitemap-clubes.xml (W2, §5.6 y §7.9)
+
+export const CACHE_DIRECTORY = 'public, max-age=0, s-maxage=300';
+export const CACHE_SITEMAP = 'public, max-age=3600';
+const OTHER_ZONE = 'Otras zonas';
+const sortEs = (a, b) => a.localeCompare(b, 'es');
+
+// Agrupa por estado y ciudad. Sin estado: "Otras zonas" al final; sin ciudad: se pinta sin h3 dentro de su estado.
+export function groupDirectory(clubs) {
+  const states = new Map();
+  for (const c of clubs) {
+    const st = c.state || OTHER_ZONE;
+    if (!states.has(st)) states.set(st, new Map());
+    const cities = states.get(st);
+    const city = c.city || '';
+    if (!cities.has(city)) cities.set(city, []);
+    cities.get(city).push(c);
+  }
+  return [...states.entries()]
+    .sort(([a], [b]) => (a === OTHER_ZONE) - (b === OTHER_ZONE) || sortEs(a, b))
+    .map(([state, cities]) => ({
+      state,
+      cities: [...cities.entries()].sort(([a], [b]) => (a === '') - (b === '') || sortEs(a, b)).map(([city, list]) => ({ city, clubs: list.sort((x, y) => sortEs(x.name, y.name)) })),
+    }));
+}
+
+export function renderDirectory(directory) {
+  const clubs = directory.clubs;
+  const title = 'Clubes de pádel en Venezuela: horas libres y partidas | YoinIt';
+  const lead = 'Mira horas libres, partidas abiertas y cómo llegar. Reservas y armas partida desde la app.';
+  // DISEÑO-PENDIENTE: el directorio no trae el deporte de cada club; el H1 asume pádel (el catálogo de hoy). Con varios deportes
+  // la API tendria que mandar `sports` y el H1 pasaria a «Clubes deportivos en Venezuela» (§7.9).
+  const h1 = 'Clubes de pádel en Venezuela';
+  const body = clubs.length
+    ? groupDirectory(clubs).map((g) => `<section class="cl-dir__g" aria-labelledby="dir-${slugId(g.state)}">
+  <h2 class="cl-h2" id="dir-${slugId(g.state)}">${e(g.state)}</h2>
+${g.cities.map((c) => `  ${c.city ? `<h3 class="cl-sh cl-dir__c">${e(c.city)}</h3>\n  ` : ''}<div class="cl-near">${nearbyCards(c.clubs)}</div>`).join('\n')}
+</section>`).join('\n')
+    : `<section class="cl-dir__empty">
+  <p class="cl-txt">Pronto verás aquí los clubes de tu ciudad.</p>
+  <div class="cl-appb__btns">${dlButtons(' cl-btn--full')}</div>
+</section>`;
+  const ld = [breadcrumb([[SITE_NAME, `${ORIGIN}/`], ['Clubes', `${ORIGIN}${CLUBS_PATH}`]])];
+  return `${head({ title, description: lead, canonical: `${ORIGIN}${CLUBS_PATH}`, robots: 'index, follow, max-image-preview:large', ld, appId: false })}
+${header({ current: 'clubes' })}
+<main id="contenido" class="cl-main">
+  <div class="cl-dir">
+    <h1 class="cl-h1">${e(h1)}</h1>
+    <p class="cl-txt">${e(lead)}</p>
+${body}
+  </div>
+</main>
+${footer(false)}`;
+}
+
+const slugId = (text) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'zona';
+const xml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+// /sitemap-clubes.xml: /clubes/ y un <url> por club indexable (todo lo que trae el directorio), con hasta 5 imagenes.
+export function renderSitemap(directory, now = new Date()) {
+  const dates = directory.clubs.map((c) => c.lastmod).filter(Boolean).sort();
+  const dirMod = dates.length ? dates[dates.length - 1] : todayStr(now);
+  const urls = [`  <url><loc>${xml(`${ORIGIN}${CLUBS_PATH}`)}</loc><lastmod>${dirMod}</lastmod></url>`];
+  for (const c of directory.clubs) {
+    const imgs = c.photos.slice(0, 5).map((ph) => `<image:image><image:loc>${xml(`${ORIGIN}${photoUrl(ph, 1200)}`)}</image:loc></image:image>`).join('');
+    urls.push(`  <url><loc>${xml(clubUrl(c.slug))}</loc>${c.lastmod ? `<lastmod>${c.lastmod}</lastmod>` : ''}${imgs}</url>`);
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+${urls.join('\n')}
+</urlset>
+`;
 }
