@@ -127,8 +127,9 @@ export function parseProfile(raw) {
     state: 'ok',
     slug: raw.slug,
     kind: raw.kind,
-    // Conservador: sin `indexable === true` explicito, noindex.
-    indexable: raw.indexable === true,
+    // Indexabilidad derivada de state y kind (matriz de §4.1): la API real no la decide la web. `indexable: false`
+    // explicito en la respuesta (si algun dia llega) si manda y fuerza noindex.
+    indexable: raw.indexable !== false,
     club: {
       name,
       description: str(c.description, 3000),
@@ -159,6 +160,34 @@ export function parseProfile(raw) {
     price: from !== null ? { from, to } : null,
     nearby: parseNearby(raw.nearby),
   };
+}
+
+// Valida `?list=directory`: { clubs: [...] } o null. Cada club con landing es indexable (activo, sin reclamar o privado listado).
+export function parseDirectory(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.clubs)) return null;
+  const clubs = [];
+  for (const c of raw.clubs) {
+    if (!c || typeof c !== 'object') continue;
+    const slug = typeof c.slug === 'string' && isValidSlug(c.slug) ? c.slug : null;
+    const name = str(c.name, 120);
+    if (!slug || !name) continue;
+    const photos = (Array.isArray(c.photos) ? c.photos : []).map(cleanPhotoPath).filter(Boolean).slice(0, 5);
+    const cover = cleanPhotoPath(c.cover) || photos[0] || null;
+    const last = typeof c.lastmod === 'string' && !Number.isNaN(Date.parse(c.lastmod)) ? new Date(c.lastmod).toISOString().slice(0, 10) : null;
+    clubs.push({
+      slug,
+      name,
+      city: str(c.city, 80),
+      state: str(c.state, 80),
+      cover,
+      photos: cover && !photos.includes(cover) ? [cover, ...photos].slice(0, 5) : photos,
+      courts: int(c.courts) !== null && c.courts > 0 ? c.courts : null,
+      fromHour: num(c.from_hour_usd) !== null && c.from_hour_usd > 0 ? c.from_hour_usd : null,
+      lastmod: last,
+    });
+    if (clubs.length >= 2000) break;
+  }
+  return { clubs };
 }
 
 // Valida `?part=live`. Descarta lo que no encaje; nunca lanza. null = respuesta inservible.
@@ -264,14 +293,14 @@ async function cached(cache, key, ttl, fetcher) {
   return body;
 }
 
-async function callApi(env, slug, part, { fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS } = {}) {
+// query: { slug, part } o { list: 'directory' }.
+async function callApi(env, query, { fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS } = {}) {
   if (!env || !env.CLUB_PAGE_API_URL || !env.CLUB_PAGE_API_KEY) return null;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const api = new URL(env.CLUB_PAGE_API_URL);
-    api.searchParams.set('slug', slug);
-    api.searchParams.set('part', part);
+    for (const [k, v] of Object.entries(query)) api.searchParams.set(k, v);
     const res = await fetchImpl(api, { signal: ctl.signal, headers: { accept: 'application/json', 'x-yoinit-web': env.CLUB_PAGE_API_KEY } });
     if (res.status !== 200) return null;
     return await res.json();
@@ -285,7 +314,7 @@ async function callApi(env, slug, part, { fetchImpl = fetch, timeoutMs = API_TIM
 // { ok:true, profile } | { ok:false }. ok:false = fallo nuestro (503, nunca 404).
 export async function loadProfile(env, slug, opts = {}) {
   const raw = await cached(opts.cache, `${CACHE_ORIGIN}/profile/${slug}`, PROFILE_TTL_S, async () => {
-    const body = await callApi(env, slug, 'profile', opts);
+    const body = await callApi(env, { slug, part: 'profile' }, opts);
     return parseProfile(body) ? body : null;
   });
   const profile = parseProfile(raw);
@@ -296,9 +325,21 @@ export async function loadProfile(env, slug, opts = {}) {
 export async function loadLive(env, slug, opts = {}) {
   const now = opts.now || new Date();
   const raw = await cached(opts.cache, `${CACHE_ORIGIN}/live/${slug}`, LIVE_TTL_S, async () => {
-    const body = await callApi(env, slug, 'live', opts);
+    const body = await callApi(env, { slug, part: 'live' }, opts);
     return parseLive(body, now) ? body : null;
   });
   const live = parseLive(raw, now);
   return live ? { ok: true, live } : { ok: false };
+}
+
+export const DIRECTORY_TTL_S = 600;
+
+// { ok:true, directory:{clubs} } | { ok:false }. ok:false = fallo nuestro (503).
+export async function loadDirectory(env, opts = {}) {
+  const raw = await cached(opts.cache, `${CACHE_ORIGIN}/directory`, DIRECTORY_TTL_S, async () => {
+    const body = await callApi(env, { list: 'directory' }, opts);
+    return parseDirectory(body) ? body : null;
+  });
+  const directory = parseDirectory(raw);
+  return directory ? { ok: true, directory } : { ok: false };
 }

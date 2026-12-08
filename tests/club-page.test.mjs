@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CSP as OPEN_CSP } from '../functions/_lib/openMatches.js';
-import { isValidSlug, loadLive, loadProfile, normalizePhone, parseLive, parseProfile } from '../functions/_lib/clubData.js';
+import { isValidSlug, loadDirectory, loadLive, loadProfile, normalizePhone, parseDirectory, parseLive, parseProfile } from '../functions/_lib/clubData.js';
 import {
   CSP, categoryBadge, hoursSummary, openStatus, openingSpec, pageDescription, pageTitle, renderClubPage, renderGone,
   renderIntermediate, renderNotFound, renderUnavailable, trimTo, validAction,
@@ -67,20 +67,35 @@ test('parseProfile: copia solo la lista cerrada y normaliza telefonos y fotos', 
   assert.equal(p.club.whatsapp, '+584141234567');
   assert.equal(p.club.photos.length, 8);
   assert.deepEqual(p.page.amenities, ['estacionamiento', 'vestuarios', 'cafetin', 'venta_pelotas', 'iluminacion']);
-  assert.equal(JSON.stringify(p).includes('payout'), false);
-  assert.equal(JSON.stringify(p).includes('internal_id'), false);
-  assert.equal(p.club.id, undefined);
   assert.equal(p.indexable, true);
+  assert.equal(p.page.showAvailability, true);
+  // campos fuera de la lista cerrada (la forma real no los trae; si algun dia llegan, se ignoran)
+  const h = parseProfile(clone(fx.hostileProfile));
+  for (const s of ['payout', 'ES00-SECRETA', 'created_by', 'internal_id', 'no-debe-salir', 'inventado']) assert.equal(JSON.stringify(h).includes(s), false, s);
+  assert.equal(h.club.id, undefined);
+  assert.deepEqual(h.page.amenities, p.page.amenities);
+});
+
+test('parseProfile: indexable se deriva de state y kind (la API real siempre manda true, pero la web no depende de el)', () => {
+  for (const kind of ['active', 'unclaimed', 'private']) {
+    const raw = clone(fx.activeProfile);
+    raw.kind = kind;
+    delete raw.indexable;
+    assert.equal(parseProfile(raw).indexable, true, kind);
+  }
+  const off = clone(fx.activeProfile);
+  off.indexable = false;
+  assert.equal(parseProfile(off).indexable, false, 'un false explicito manda');
+  // los estados que no son ok nunca llegan a pintar index
+  for (const raw of [fx.goneProfile, fx.notFoundProfile, fx.redirectProfile]) assert.equal(parseProfile(clone(raw)).indexable, undefined);
 });
 
 test('parseProfile: ambiguedades se leen de forma conservadora', () => {
   const raw = clone(fx.activeProfile);
-  delete raw.indexable;
   delete raw.page.show_availability;
   raw.club.photos = ['https://evil.example/x.jpg', 'club-photos/a/b.jpg', ...raw.club.photos];
   raw.club.phone = '12345';
   const p = parseProfile(raw);
-  assert.equal(p.indexable, false);
   assert.equal(p.page.showAvailability, false);
   assert.equal(p.club.photos.length, 8);
   assert.equal(p.club.phone, null);
@@ -92,7 +107,7 @@ test('parseProfile: ambiguedades se leen de forma conservadora', () => {
 });
 
 test('parseLive: descarta lo que no encaja, ordena y recorta', () => {
-  const raw = clone(fx.activeLive);
+  const raw = clone(fx.hostileLive);
   raw.days.push({ date: 'mañana', slots: [] }, null);
   raw.days[0].slots.push({ start: '25:00', courts_free: 1 }, { start: '19:00', courts_free: 9 }, { start: '23:00', courts_free: 0 });
   raw.matches.push({ id: 'no-uuid', starts_at: '2030-01-01T00:00:00Z', slots_total: 4, slots_left: 1 }, { ...raw.matches[0], id: '323e4567-e89b-12d3-a456-426614174009', starts_at: '2020-01-01T00:00:00Z' }, { ...raw.matches[0], id: '323e4567-e89b-12d3-a456-42661417400a', slots_left: 0 });
@@ -134,6 +149,12 @@ test('carga: cabecera secreta, timeout, cache y errores', async () => {
 
 // ---------------------------------------------------------------- render por estado
 
+test('partida con precio por jugador (la API real hoy manda null; si llega, se pinta)', () => {
+  const html = renderClubPage(active(), parseLive(clone(fx.hostileLive), NOW), { now: NOW });
+  assert.ok(text(html).includes('Cancha 1 · $8 por jugador'));
+  assert.equal(text(renderClubPage(active(), activeLive(), { now: NOW })).includes('por jugador'), false);
+});
+
 test('club activo: HTML completo, un h1, canonical, index y secciones', () => {
   const html = renderClubPage(active(), activeLive(), { now: NOW });
   assert.match(html, /<link rel="canonical" href="https:\/\/yoinit\.app\/clubes\/ccs-padel-club\/">/);
@@ -141,7 +162,7 @@ test('club activo: HTML completo, un h1, canonical, index y secciones', () => {
   assert.equal((html.match(/<h1[\s>]/g) || []).length, 1);
   assert.match(html, /<html lang="es-VE">/);
   const t = text(html);
-  for (const s of ['Reservar cancha', 'Cómo llegar', 'Horas libres', 'Partidas abiertas aquí', 'Clases y torneos', 'Fotos', 'El club', 'Contacto', 'Horario de apertura', 'Preguntas frecuentes', 'Otros clubes en Caracas', 'Reserva y arma partida desde la app', 'Desde $20 la hora', 'Hoy', 'Mañana', 'jue 10', 'vie 11 · lleno', 'lun 14 · cerrado', 'Faltan 2 de 4', 'Falta 1 de 4', 'Cat 5-6', 'Cat 4', 'Partida amistosa', 'Partida competitiva', 'Cancha 1 · $8 por jugador', 'Quedan 4 plazas', 'Con Andrés M.', 'Ver las 8 fotos', 'Actualizado a las 18:42. La cancha se confirma al reservar en la app.', 'Ver más partidas de pádel en Caracas', '4 canchas de pádel', '2 techadas · 2 al aire libre', 'Este día no queda cancha libre. Mira otro día o únete a una partida.', 'El club no abre este día.']) {
+  for (const s of ['Reservar cancha', 'Cómo llegar', 'Horas libres', 'Partidas abiertas aquí', 'Clases y torneos', 'Fotos', 'El club', 'Contacto', 'Horario de apertura', 'Preguntas frecuentes', 'Otros clubes en Caracas', 'Reserva y arma partida desde la app', 'Desde $20 la hora', 'Hoy', 'Mañana', 'jue 10', 'vie 11 · lleno', 'lun 14 · cerrado', 'Faltan 2 de 4', 'Falta 1 de 4', 'Cat 5-6', 'Cat 4', 'Partida amistosa', 'Partida competitiva', 'Cancha 1', 'Quedan 4 plazas', 'Con Andrés M.', 'Ver las 8 fotos', 'Actualizado a las 18:42. La cancha se confirma al reservar en la app.', 'Ver más partidas de pádel en Caracas', '4 canchas de pádel', '2 techadas · 2 al aire libre', 'Este día no queda cancha libre. Mira otro día o únete a una partida.', 'El club no abre este día.']) {
     assert.ok(t.includes(s), s);
   }
   assert.doesNotMatch(t, /!/);
@@ -167,7 +188,12 @@ test('club activo: slots por franja y "Ver n horas mas" cuando pasan de 8', () =
 
 test('club sin reclamar: ficha basica, CTA propio, sin horas ni eventos ni precio', () => {
   const p = parseProfile(clone(fx.unclaimedProfile));
-  const html = renderClubPage(p, parseLive(clone(fx.unclaimedLive), NOW), { now: NOW });
+  // forma real (vivo vacio) y vivo hostil (dias y eventos que no le corresponden)
+  for (const lv of [fx.unclaimedLive, fx.hostileUnclaimedLive]) {
+    const x = text(renderClubPage(p, parseLive(clone(lv), NOW), { now: NOW }));
+    assert.equal(x.includes('Próximos 7 días') || x.includes('No debe salir'), false);
+  }
+  const html = renderClubPage(p, parseLive(clone(fx.hostileUnclaimedLive), NOW), { now: NOW });
   const t = text(html);
   assert.match(html, /<meta name="robots" content="index, follow/);
   assert.ok(t.includes('Todavía no reserva por YoinIt'));
@@ -184,9 +210,12 @@ test('club sin reclamar: ficha basica, CTA propio, sin horas ni eventos ni preci
 });
 
 test('club privado listado: sin canchas, precios, horas libres, partidas ni eventos', () => {
-  const p = parseProfile(clone(fx.privateProfile));
-  const html = renderClubPage(p, parseLive(clone(fx.privateLive), NOW), { now: NOW });
+  // forma real y variante hostil (con canchas, precios y vivo que no le corresponden)
+  const p = parseProfile(clone(fx.hostilePrivateProfile));
+  const html = renderClubPage(p, parseLive(clone(fx.hostilePrivateLive), NOW), { now: NOW });
   const t = text(html);
+  const real = text(renderClubPage(parseProfile(clone(fx.privateProfile)), parseLive(clone(fx.privateLive), NOW), { now: NOW }));
+  for (const s of ['Próximos 7 días', 'Partidas abiertas', '$40', '5 canchas']) assert.equal(real.includes(s), false, `real: ${s}`);
   assert.ok(t.includes('Club privado') && t.includes('Pedir acceso en la app'));
   assert.ok(t.includes('Aquí solo reservan y juegan los socios. Si eres socio, pide acceso desde la app.'));
   for (const s of ['Próximos 7 días', 'Partidas abiertas', 'Clases y torneos', '$40', '$60', '5 canchas']) assert.equal(t.includes(s), false, s);
@@ -243,7 +272,7 @@ test('portada: imagen con srcset, dimensiones, prioridad alta y sin lazy; el res
 // ---------------------------------------------------------------- privacidad y escapado
 
 test('campos prohibidos y datos de personas ausentes del HTML', () => {
-  const html = renderClubPage(active(), activeLive(), { now: NOW });
+  const html = renderClubPage(parseProfile(clone(fx.hostileProfile)), parseLive(clone(fx.hostileLive), NOW), { now: NOW });
   for (const s of ['payout', 'ES00-SECRETA', 'created_by', 'user-uuid', 'Pedro', 'players', 'Ana', 'secreto', 'internal_id', 'no-debe-salir', fx.CLUB_ID + '"', 'inventado', 'is_seeded', 'avatar']) {
     assert.equal(html.includes(s), false, s);
   }
@@ -439,7 +468,7 @@ test('Function: cabeceras de seguridad, CSP y cache por estado', async () => {
   assert.equal((await onRequest({ request: new Request('https://yoinit.app/clubes/x/', { method: 'POST' }), env, params: { path: ['x'] } })).status, 405);
 });
 
-test('Function: club no indexable (API sin indexable) sale con noindex en meta y cabecera', async () => {
+test('Function: club no indexable (indexable false explicito) sale con noindex en meta y cabecera', async () => {
   const t = { 'ccs-padel-club': { profile: { ...fx.activeProfile, indexable: false }, live: fx.activeLive } };
   const res = await call('/clubes/ccs-padel-club/', env, t);
   assert.equal(res.headers.get('X-Robots-Tag'), 'noindex');

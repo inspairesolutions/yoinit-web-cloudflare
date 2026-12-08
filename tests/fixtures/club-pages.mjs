@@ -1,6 +1,8 @@
-// Respuestas de ejemplo de `public-club-page` (contrato: docs/club-landing.md §9.4). Las usan los tests y el servidor de
-// desarrollo local. Los campos con nombre de "prohibido" (payout_, created_by, ...) estan puestos a proposito: la Function
-// debe ignorarlos y los tests comprueban que no llegan al HTML.
+// Respuestas de ejemplo de `public-club-page` con la forma EXACTA de la edge function real (backend: docs/public-club-page.md y
+// migracion 264; `club` no lleva id; `indexable` llega siempre true; fechas en formato Postgres `+00:00`; sin reclamar y privado
+// llegan con canchas en cero, precio nulo y vivo vacio). Las usan los tests y el servidor de desarrollo local.
+// Los campos "prohibidos" (payout_, created_by, ...) NO estan en la forma real: viven aparte en `hostile*`, que los tests usan
+// para comprobar que la Function ignora lo que no sea de la lista cerrada.
 
 export const CLUB_ID = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 export const NEAR_ID = '1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e';
@@ -13,8 +15,9 @@ export const EVENT_ID = '223e4567-e89b-12d3-a456-426614174002';
 export const NOW = new Date('2026-12-08T22:42:00Z');
 
 export const nearby = [
-  { slug: 'padel-altamira', name: 'Pádel Altamira', city: 'Caracas', cover: `${NEAR_ID}/00000001-aaaa-4bbb-8ccc-dddddddddddd.webp`, courts: 3, from_hour_usd: 18, internal_id: 'no-debe-salir' },
+  { slug: 'padel-altamira', name: 'Pádel Altamira', city: 'Caracas', cover: `${NEAR_ID}/00000001-aaaa-4bbb-8ccc-dddddddddddd.webp`, courts: 3, from_hour_usd: 18 },
   { slug: 'la-castellana-padel', name: 'La Castellana Pádel', city: 'Caracas', cover: null, courts: 6, from_hour_usd: 24 },
+  { slug: 'canchas-los-chorros', name: 'Canchas Los Chorros', city: 'Caracas', cover: null, courts: 0, from_hour_usd: null }, // sin reclamar: courts 0
 ];
 
 export const activeProfile = {
@@ -23,9 +26,6 @@ export const activeProfile = {
   kind: 'active',
   indexable: true,
   club: {
-    id: CLUB_ID, // prohibido
-    payout_account: 'ES00-SECRETA', // prohibido
-    created_by: 'user-uuid-secreto', // prohibido
     name: 'CCS Pádel Club',
     description: 'Abrimos en 2024 con canchas de cristal panorámico, dos techadas para que la lluvia no te cancele el partido.\nHay cafetín, vestuarios y estacionamiento vigilado.',
     address: 'Av. Andrés Bello, edificio Torre Norte, nivel PB',
@@ -47,16 +47,16 @@ export const activeProfile = {
       sat: { open: '08:00', close: '22:00', closed: false },
       sun: { open: '08:00', close: '22:00', closed: true },
     },
-    updated_at: '2026-12-08T15:00:00Z',
+    updated_at: '2026-12-08T15:00:00+00:00',
   },
-  page: { tagline: 'Cuatro canchas a cinco minutos de Altamira', amenities: ['estacionamiento', 'vestuarios', 'cafetin', 'venta_pelotas', 'iluminacion', 'inventado'], instagram: 'ccspadel', show_availability: true },
+  page: { tagline: 'Cuatro canchas a cinco minutos de Altamira', amenities: ['estacionamiento', 'vestuarios', 'cafetin', 'venta_pelotas', 'iluminacion'], instagram: 'ccspadel', show_availability: true },
   courts: { total: 4, by_sport: [{ slug: 'padel', name: 'Pádel', count: 4 }], by_coverage: { outdoor: 2, covered: 2, indoor: 0 } },
   price: { from_hour_usd: 20, to_hour_usd: 32 },
   nearby,
 };
 
 export const activeLive = {
-  generated_at: '2026-12-08T22:42:00Z',
+  generated_at: '2026-12-08T22:42:00.123456+00:00',
   days: [
     { date: '2026-12-08', closed: false, price_from_hour_usd: 20, slots: [
       { start: '19:00', courts_free: 2 }, { start: '20:30', courts_free: 1 }, { start: '21:00', courts_free: 1 }, { start: '22:00', courts_free: 2 },
@@ -74,34 +74,81 @@ export const activeLive = {
     { date: '2026-12-14', closed: true, price_from_hour_usd: null, slots: [] },
   ],
   matches: [
-    { id: MATCH_ID, starts_at: '2026-12-08T23:00:00Z', ends_at: '2026-12-09T00:30:00Z', format: 'standard', match_type: 'friendly', court_name: 'Cancha 2', category_min: 5, category_max: 6, slots_total: 4, slots_left: 2, price_per_player_usd: null, organizer: 'Pedro Pérez', players: ['Ana'] },
-    { id: MATCH_ID_2, starts_at: '2026-12-10T00:30:00Z', ends_at: '2026-12-10T02:00:00Z', format: 'standard', match_type: 'competitive', court_name: 'Cancha 1', category_min: 4, category_max: 4, slots_total: 4, slots_left: 1, price_per_player_usd: 8 },
+    { id: MATCH_ID, starts_at: '2026-12-08T23:00:00+00:00', ends_at: '2026-12-09T00:30:00+00:00', format: 'standard', match_type: 'friendly', court_name: 'Cancha 2', category_min: 5, category_max: 6, slots_total: 4, slots_left: 2, price_per_player_usd: null },
+    { id: MATCH_ID_2, starts_at: '2026-12-10T00:30:00+00:00', ends_at: '2026-12-10T02:00:00+00:00', format: 'standard', match_type: 'competitive', court_name: 'Cancha 1', category_min: 4, category_max: 4, slots_total: 4, slots_left: 1, price_per_player_usd: null },
   ],
   events: [
-    { id: EVENT_ID, kind: 'class', title: 'Clínica de bandeja', description_excerpt: 'Trabajamos la bandeja desde cero.', starts_at: '2026-12-13T13:00:00Z', ends_at: '2026-12-13T14:30:00Z', price_usd: 15, price_mode: 'per_person', category_min: 5, category_max: 7, gender: 'any', spots_left: 4, registration_open: true, instructor_name: 'Andrés M.', registrations: ['secreto'] },
+    { id: EVENT_ID, kind: 'class', title: 'Clínica de bandeja', description_excerpt: 'Trabajamos la bandeja desde cero.', starts_at: '2026-12-13T13:00:00+00:00', ends_at: '2026-12-13T14:30:00+00:00', price_usd: 15, price_mode: 'per_person', category_min: 5, category_max: 7, gender: 'any', spots_left: 4, registration_open: true, instructor_name: 'Andrés M.' },
   ],
 };
 
 export const unclaimedProfile = {
   state: 'ok', slug: 'canchas-el-cafetal', kind: 'unclaimed', indexable: true,
-  club: { name: 'Canchas El Cafetal', description: null, address: 'Calle Principal de El Cafetal', city: 'Caracas', state: 'Miranda', lat: 10.4767, lng: -66.8337, phone: null, whatsapp: null, google_place_id: null, photos: [], timezone: 'America/Caracas', opening_hours: null, updated_at: '2026-12-01T10:00:00Z' },
+  club: { name: 'Canchas El Cafetal', description: null, address: 'Calle Principal de El Cafetal', city: 'Caracas', state: 'Miranda', lat: 10.4767, lng: -66.8337, phone: null, whatsapp: null, google_place_id: null, photos: [], timezone: 'America/Caracas', opening_hours: null, updated_at: '2026-12-01T10:00:00+00:00' },
   page: { tagline: null, amenities: [], instagram: null, show_availability: true },
   courts: { total: 0, by_sport: [], by_coverage: { outdoor: 0, covered: 0, indoor: 0 } },
   price: null,
   nearby,
 };
-export const unclaimedLive = { generated_at: '2026-12-08T22:42:00Z', days: [{ date: '2026-12-08', closed: false, price_from_hour_usd: 20, slots: [{ start: '19:00', courts_free: 1 }] }], matches: [], events: [{ id: EVENT_ID, kind: 'class', title: 'No debe salir', starts_at: '2026-12-13T13:00:00Z', registration_open: true }] };
+export const unclaimedLive = { generated_at: '2026-12-08T22:42:00.123456+00:00', days: [], matches: [], events: [] };
 
 export const privateProfile = {
   state: 'ok', slug: 'valle-arriba-athletic-club', kind: 'private', indexable: true,
-  club: { name: 'Valle Arriba Athletic Club', description: 'Club social con canchas para socios.', address: 'Urb. Valle Arriba', city: 'Caracas', state: 'Miranda', lat: 10.4521, lng: -66.8702, phone: '+582125551234', whatsapp: null, google_place_id: null, photos: [1, 2, 3].map(photo), timezone: 'America/Caracas', opening_hours: { mon: { open: '06:00', close: '21:00', closed: false } }, updated_at: '2026-12-02T10:00:00Z' },
+  club: { name: 'Valle Arriba Athletic Club', description: 'Club social con canchas para socios.', address: 'Urb. Valle Arriba', city: 'Caracas', state: 'Miranda', lat: 10.4521, lng: -66.8702, phone: '+582125551234', whatsapp: null, google_place_id: null, photos: [1, 2, 3].map(photo), timezone: 'America/Caracas', opening_hours: { mon: { open: '06:00', close: '21:00', closed: false } }, updated_at: '2026-12-02T10:00:00+00:00' },
   page: { tagline: null, amenities: ['estacionamiento'], instagram: null, show_availability: true },
-  courts: { total: 5, by_sport: [{ slug: 'padel', name: 'Pádel', count: 5 }], by_coverage: { outdoor: 5, covered: 0, indoor: 0 } },
-  price: { from_hour_usd: 40, to_hour_usd: 60 }, // no debe pintarse en privados
+  courts: { total: 0, by_sport: [], by_coverage: { outdoor: 0, covered: 0, indoor: 0 } },
+  price: null,
   nearby,
 };
-export const privateLive = { generated_at: '2026-12-08T22:42:00Z', days: activeLive.days, matches: activeLive.matches, events: activeLive.events };
+export const privateLive = { generated_at: '2026-12-08T22:42:00.123456+00:00', days: [], matches: [], events: [] };
 
 export const goneProfile = { state: 'gone', club: { name: 'Pádel Las Mercedes', city: 'Caracas' }, nearby };
 export const notFoundProfile = { state: 'not_found' };
 export const redirectProfile = { state: 'redirect', slug: 'ccs-padel-club' };
+
+// ---------------------------------------------------------------- directorio (`?list=directory`), forma real
+
+export const directory = {
+  generated_at: '2026-12-08T22:42:00.123456+00:00',
+  clubs: [
+    { slug: 'ccs-padel-club', name: 'CCS Pádel Club', city: 'Caracas', state: 'Miranda', cover: photo(1), photos: [1, 2, 3, 4, 5].map(photo), courts: 4, from_hour_usd: 20, lastmod: '2026-12-08T15:00:00.5+00:00' },
+    { slug: 'canchas-el-cafetal', name: 'Canchas El Cafetal', city: 'Caracas', state: 'Miranda', cover: null, photos: [], courts: 0, from_hour_usd: null, lastmod: '2026-12-01T10:00:00+00:00' },
+    { slug: 'valle-arriba-athletic-club', name: 'Valle Arriba Athletic Club', city: 'Caracas', state: 'Miranda', cover: `${NEAR_ID}/00000001-aaaa-4bbb-8ccc-dddddddddddd.webp`, photos: [`${NEAR_ID}/00000001-aaaa-4bbb-8ccc-dddddddddddd.webp`], courts: null, from_hour_usd: null, lastmod: '2026-12-02T10:00:00+00:00' },
+    { slug: 'padel-lecheria', name: 'Pádel Lechería', city: 'Lechería', state: 'Anzoátegui', cover: null, photos: [], courts: 2, from_hour_usd: 15, lastmod: '2026-11-20T10:00:00+00:00' },
+    { slug: 'club-sin-zona', name: 'Club sin zona', city: null, state: null, cover: null, photos: [], courts: 1, from_hour_usd: null, lastmod: '2026-11-01T10:00:00+00:00' },
+  ],
+};
+
+// ---------------------------------------------------------------- variantes hostiles (NO existen en la forma real)
+
+const dirty = (o) => JSON.parse(JSON.stringify(o));
+const CLUB_EXTRAS = { id: CLUB_ID, payout_account: 'ES00-SECRETA', created_by: 'user-uuid-secreto' };
+
+// Activo con campos fuera de la lista cerrada, un servicio inventado y organizador/jugadores/inscritos en el vivo.
+export const hostileProfile = (() => {
+  const p = dirty(activeProfile);
+  Object.assign(p.club, CLUB_EXTRAS);
+  p.page.amenities.push('inventado');
+  p.nearby[0].internal_id = 'no-debe-salir';
+  return p;
+})();
+export const hostileLive = (() => {
+  const l = dirty(activeLive);
+  Object.assign(l.matches[0], { organizer: 'Pedro Pérez', players: ['Ana'] });
+  l.matches[1].price_per_player_usd = 8;
+  l.events[0].registrations = ['secreto'];
+  return l;
+})();
+// Sin reclamar con vivo que no le corresponde (el backend no lo manda; la web lo ignora igual).
+export const hostileUnclaimedLive = {
+  ...dirty(unclaimedLive),
+  days: [{ date: '2026-12-08', closed: false, price_from_hour_usd: 20, slots: [{ start: '19:00', courts_free: 1 }] }],
+  events: [{ id: EVENT_ID, kind: 'class', title: 'No debe salir', starts_at: '2026-12-13T13:00:00+00:00', registration_open: true }],
+};
+// Privado con canchas, precios y vivo (idem).
+export const hostilePrivateProfile = {
+  ...dirty(privateProfile),
+  courts: { total: 5, by_sport: [{ slug: 'padel', name: 'Pádel', count: 5 }], by_coverage: { outdoor: 5, covered: 0, indoor: 0 } },
+  price: { from_hour_usd: 40, to_hour_usd: 60 },
+};
+export const hostilePrivateLive = { generated_at: privateLive.generated_at, days: activeLive.days, matches: activeLive.matches, events: activeLive.events };
