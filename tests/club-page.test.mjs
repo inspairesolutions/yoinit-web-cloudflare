@@ -1,0 +1,601 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { CSP as OPEN_CSP } from '../functions/_lib/openMatches.js';
+import { isValidSlug, loadLive, loadProfile, normalizePhone, parseLive, parseProfile } from '../functions/_lib/clubData.js';
+import {
+  CSP, categoryBadge, hoursSummary, openStatus, openingSpec, pageDescription, pageTitle, renderClubPage, renderGone,
+  renderIntermediate, renderNotFound, renderUnavailable, trimTo, validAction,
+} from '../functions/_lib/clubPage.js';
+import { onRequest } from '../functions/clubes/[[path]].js';
+import { onRequest as imgRequest, upstreamUrl } from '../functions/img/clubes/[[path]].js';
+import { clubIntent, clubPlayUrl, clubUtm, dialogText, platformOf, qrTarget } from '../assets/js/club-landing-logic.js';
+import { qrSvg } from '../assets/js/club-qr.js';
+import { clubCtaParams } from '../assets/js/ga4-logic.js';
+import { clubScheduleParams } from '../assets/js/meta-pixel-logic.js';
+import * as fx from './fixtures/club-pages.mjs';
+
+// Landing por club (/clubes/<slug>/): node --test tests/
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const NOW = fx.NOW;
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const ldBlocks = (html) => [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map((m) => JSON.parse(m[1]));
+const text = (html) => html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+const active = () => parseProfile(clone(fx.activeProfile));
+const activeLive = () => parseLive(clone(fx.activeLive), NOW);
+
+// API falsa: por slug y parte.
+function api(table, { calls = [] } = {}) {
+  return async (url, init) => {
+    const u = new URL(url);
+    calls.push({ slug: u.searchParams.get('slug'), part: u.searchParams.get('part'), key: init?.headers?.['x-yoinit-web'] });
+    const entry = table[u.searchParams.get('slug')];
+    const body = entry?.[u.searchParams.get('part')];
+    if (body === undefined) return new Response('{}', { status: 500 });
+    if (body === 'boom') return new Response('{}', { status: 500 });
+    return new Response(JSON.stringify(body), { status: 200 });
+  };
+}
+const env = { CLUB_PAGE_API_URL: 'https://x.supabase.co/functions/v1/public-club-page', CLUB_PAGE_API_KEY: 'k', ASSETS: { fetch: async () => new Response('x') } };
+const TABLE = {
+  'ccs-padel-club': { profile: fx.activeProfile, live: fx.activeLive },
+  'canchas-el-cafetal': { profile: fx.unclaimedProfile, live: fx.unclaimedLive },
+  'valle-arriba-athletic-club': { profile: fx.privateProfile, live: fx.privateLive },
+  'padel-las-mercedes': { profile: fx.goneProfile },
+  'no-existe': { profile: fx.notFoundProfile },
+  'viejo-slug': { profile: fx.redirectProfile },
+  'club-roto': { profile: 'boom' },
+  'live-roto': { profile: { ...fx.activeProfile, slug: 'live-roto' }, live: 'boom' },
+};
+async function call(path, e = env, table = TABLE) {
+  const orig = globalThis.fetch;
+  globalThis.fetch = api(table);
+  try {
+    const parts = path.split('?')[0].split('/').filter(Boolean).slice(1);
+    return await onRequest({ request: new Request(`https://yoinit.app${path}`), env: e, params: { path: parts } });
+  } finally {
+    globalThis.fetch = orig;
+  }
+}
+
+// ---------------------------------------------------------------- contrato y validacion
+
+test('parseProfile: copia solo la lista cerrada y normaliza telefonos y fotos', () => {
+  const p = active();
+  assert.equal(p.state, 'ok');
+  assert.equal(p.club.phone, '+584121234567');
+  assert.equal(p.club.whatsapp, '+584141234567');
+  assert.equal(p.club.photos.length, 8);
+  assert.deepEqual(p.page.amenities, ['estacionamiento', 'vestuarios', 'cafetin', 'venta_pelotas', 'iluminacion']);
+  assert.equal(JSON.stringify(p).includes('payout'), false);
+  assert.equal(JSON.stringify(p).includes('internal_id'), false);
+  assert.equal(p.club.id, undefined);
+  assert.equal(p.indexable, true);
+});
+
+test('parseProfile: ambiguedades se leen de forma conservadora', () => {
+  const raw = clone(fx.activeProfile);
+  delete raw.indexable;
+  delete raw.page.show_availability;
+  raw.club.photos = ['https://evil.example/x.jpg', 'club-photos/a/b.jpg', ...raw.club.photos];
+  raw.club.phone = '12345';
+  const p = parseProfile(raw);
+  assert.equal(p.indexable, false);
+  assert.equal(p.page.showAvailability, false);
+  assert.equal(p.club.photos.length, 8);
+  assert.equal(p.club.phone, null);
+  assert.equal(parseProfile({ state: 'ok', slug: 'x', kind: 'active', club: { name: 'A' } }), null);
+  assert.equal(parseProfile({ state: 'ok', slug: 'ccs-padel-club', kind: 'raro', club: { name: 'A' } }), null);
+  assert.equal(parseProfile({ state: 'redirect', slug: 'Mal Slug' }), null);
+  assert.equal(parseProfile(null), null);
+  assert.equal(parseProfile({ state: 'quien-sabe' }), null);
+});
+
+test('parseLive: descarta lo que no encaja, ordena y recorta', () => {
+  const raw = clone(fx.activeLive);
+  raw.days.push({ date: 'mañana', slots: [] }, null);
+  raw.days[0].slots.push({ start: '25:00', courts_free: 1 }, { start: '19:00', courts_free: 9 }, { start: '23:00', courts_free: 0 });
+  raw.matches.push({ id: 'no-uuid', starts_at: '2030-01-01T00:00:00Z', slots_total: 4, slots_left: 1 }, { ...raw.matches[0], id: '323e4567-e89b-12d3-a456-426614174009', starts_at: '2020-01-01T00:00:00Z' }, { ...raw.matches[0], id: '323e4567-e89b-12d3-a456-42661417400a', slots_left: 0 });
+  raw.events.push({ ...raw.events[0], kind: 'raro' });
+  const l = parseLive(raw, NOW);
+  assert.equal(l.days.length, 7);
+  assert.deepEqual(l.days[0].slots.map((s) => s.start), ['19:00', '20:30', '21:00', '22:00']);
+  assert.equal(l.matches.length, 2);
+  assert.equal(l.events.length, 1);
+  assert.equal(JSON.stringify(l).includes('Pedro'), false);
+  assert.equal(JSON.stringify(l).includes('secreto'), false);
+  assert.equal(parseLive('x'), null);
+});
+
+test('slugs: formato y palabras reservadas', () => {
+  assert.equal(isValidSlug('ccs-padel-club'), true);
+  for (const s of ['CCS', 'a', 'a--b', '-a', 'a b', 'clubes', 'reservar', 'x'.repeat(61), '../etc', 'ñandu', null]) assert.equal(isValidSlug(s), false, String(s));
+  assert.equal(normalizePhone('0414-123.4567'), '+584141234567');
+  assert.equal(normalizePhone('+58 212 555 1234'), '+582125551234');
+  assert.equal(normalizePhone('+1 305 555 0000'), null);
+});
+
+test('carga: cabecera secreta, timeout, cache y errores', async () => {
+  const calls = [];
+  const f = api(TABLE, { calls });
+  const store = new Map();
+  const cache = { match: async (r) => store.get(r.url)?.clone(), put: async (r, res) => { store.set(r.url, res); } };
+  const a = await loadProfile(env, 'ccs-padel-club', { fetchImpl: f, cache });
+  const b = await loadProfile(env, 'ccs-padel-club', { fetchImpl: f, cache });
+  assert.equal(a.ok && b.ok, true);
+  assert.equal(calls.length, 1, 'la segunda sale de cache');
+  assert.equal(calls[0].key, 'k');
+  assert.equal((await loadProfile({}, 'ccs-padel-club', { fetchImpl: f })).ok, false, 'sin variables');
+  assert.equal((await loadProfile(env, 'club-roto', { fetchImpl: f })).ok, false);
+  assert.equal((await loadLive(env, 'ccs-padel-club', { fetchImpl: f, now: NOW })).ok, true);
+  const slow = (url, init) => new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(new Error('abort'))));
+  assert.equal((await loadProfile(env, 'ccs-padel-club', { fetchImpl: slow, timeoutMs: 20 })).ok, false);
+});
+
+// ---------------------------------------------------------------- render por estado
+
+test('club activo: HTML completo, un h1, canonical, index y secciones', () => {
+  const html = renderClubPage(active(), activeLive(), { now: NOW });
+  assert.match(html, /<link rel="canonical" href="https:\/\/yoinit\.app\/clubes\/ccs-padel-club\/">/);
+  assert.match(html, /<meta name="robots" content="index, follow, max-image-preview:large">/);
+  assert.equal((html.match(/<h1[\s>]/g) || []).length, 1);
+  assert.match(html, /<html lang="es-VE">/);
+  const t = text(html);
+  for (const s of ['Reservar cancha', 'Cómo llegar', 'Horas libres', 'Partidas abiertas aquí', 'Clases y torneos', 'Fotos', 'El club', 'Contacto', 'Horario de apertura', 'Preguntas frecuentes', 'Otros clubes en Caracas', 'Reserva y arma partida desde la app', 'Desde $20 la hora', 'Hoy', 'Mañana', 'jue 10', 'vie 11 · lleno', 'lun 14 · cerrado', 'Faltan 2 de 4', 'Falta 1 de 4', 'Cat 5-6', 'Cat 4', 'Partida amistosa', 'Partida competitiva', 'Cancha 1 · $8 por jugador', 'Quedan 4 plazas', 'Con Andrés M.', 'Ver las 8 fotos', 'Actualizado a las 18:42. La cancha se confirma al reservar en la app.', 'Ver más partidas de pádel en Caracas', '4 canchas de pádel', '2 techadas · 2 al aire libre', 'Este día no queda cancha libre. Mira otro día o únete a una partida.', 'El club no abre este día.']) {
+    assert.ok(t.includes(s), s);
+  }
+  assert.doesNotMatch(t, /!/);
+  // las 7 jornadas estan en el HTML inicial (sin JS)
+  assert.equal((html.match(/id="dia-2026-12-\d\d"/g) || []).length, 7);
+  assert.match(html, /href="\/clubes\/ccs-padel-club\/reservar\/\?fecha=2026-12-08&amp;hora=19:00"/);
+  assert.match(html, /aria-label="Reservar el martes 8 de diciembre a las 19:00, 2 canchas libres"/);
+  assert.match(html, /href="\/partidas\/123e4567-e89b-12d3-a456-426614174000"/);
+  assert.match(html, /<span class="cl-qr" role="img"/);
+  // sin hex sueltos ni emoji en el HTML
+  assert.doesNotMatch(html.replace(/<symbol[\s\S]*?<\/symbol>/g, ''), /style="[^"]*#[0-9a-f]{3,6}/i);
+});
+
+test('club activo: slots por franja y "Ver n horas mas" cuando pasan de 8', () => {
+  const html = renderClubPage(active(), activeLive(), { now: NOW });
+  const day = html.match(/id="dia-2026-12-09"[\s\S]*?(?=id="dia-2026-12-10")/)[0];
+  assert.match(day, />Mañana<\/span>/);
+  assert.match(day, />Tarde<\/span>/);
+  assert.match(day, />Noche<\/span>/);
+  assert.match(day, /Ver 1 hora más/);
+  assert.match(day, /15 horas libres · desde \$20 la hora/);
+});
+
+test('club sin reclamar: ficha basica, CTA propio, sin horas ni eventos ni precio', () => {
+  const p = parseProfile(clone(fx.unclaimedProfile));
+  const html = renderClubPage(p, parseLive(clone(fx.unclaimedLive), NOW), { now: NOW });
+  const t = text(html);
+  assert.match(html, /<meta name="robots" content="index, follow/);
+  assert.ok(t.includes('Todavía no reserva por YoinIt'));
+  assert.ok(t.includes('Crear partida aquí'));
+  assert.ok(t.includes('¿Este club es tuyo?') && t.includes('Quiero gestionarlo'));
+  assert.ok(t.includes('Ahora no hay partidas abiertas aquí. Arma una y que el resto se apunte.'));
+  assert.equal(t.includes('Próximos 7 días'), false);
+  assert.equal(t.includes('No debe salir'), false);
+  assert.equal(html.includes('cl-price'), false);
+  assert.equal(t.includes('Reservar cancha'), false);
+  assert.match(html, /href="\/clubes\/canchas-el-cafetal\/crear\/"/);
+  assert.match(pageTitle(p), /^Canchas El Cafetal en Caracas \| YoinIt$/);
+  assert.match(pageDescription(p), /^Canchas El Cafetal en Caracas: cómo llegar, partidas abiertas/);
+});
+
+test('club privado listado: sin canchas, precios, horas libres, partidas ni eventos', () => {
+  const p = parseProfile(clone(fx.privateProfile));
+  const html = renderClubPage(p, parseLive(clone(fx.privateLive), NOW), { now: NOW });
+  const t = text(html);
+  assert.ok(t.includes('Club privado') && t.includes('Pedir acceso en la app'));
+  assert.ok(t.includes('Aquí solo reservan y juegan los socios. Si eres socio, pide acceso desde la app.'));
+  for (const s of ['Próximos 7 días', 'Partidas abiertas', 'Clases y torneos', '$40', '$60', '5 canchas']) assert.equal(t.includes(s), false, s);
+  assert.ok(t.includes('¿Puedo jugar si no soy socio?'));
+  assert.match(pageTitle(p), /club privado en Caracas/);
+  assert.equal(ldBlocks(html)[0].priceRange, undefined);
+  assert.equal(ldBlocks(html).some((b) => b['@type'] === 'SportsEvent'), false);
+});
+
+test('horas apagadas por el club: tabla de horario y "Ver horas libres en la app"', () => {
+  const raw = clone(fx.activeProfile);
+  raw.page.show_availability = false;
+  const html = renderClubPage(parseProfile(raw), activeLive(), { now: NOW });
+  const t = text(html);
+  assert.equal(t.includes('Próximos 7 días'), false);
+  assert.ok(t.includes('Horario de apertura') && t.includes('Ver horas libres en la app'));
+  assert.equal((html.match(/class="cl-hours"/g) || []).length, 1);
+});
+
+test('fallo de la parte viva: estados de error en las secciones y pagina completa', () => {
+  const html = renderClubPage(active(), null, { liveOk: false, now: NOW });
+  const t = text(html);
+  assert.ok(t.includes('No pudimos cargar las horas libres ahora. En la app las ves al momento.'));
+  assert.ok(t.includes('No pudimos cargar las partidas ahora. Vuelve en un rato.'));
+  assert.ok(t.includes('El club') && t.includes('Cómo llegar'));
+});
+
+test('sin fotos: patron de cancha y sin seccion de fotos; una foto: sin galeria', () => {
+  const raw = clone(fx.activeProfile);
+  raw.club.photos = [];
+  const html = renderClubPage(parseProfile(raw), activeLive(), { now: NOW });
+  assert.match(html, /class="cl-ph"/);
+  assert.doesNotMatch(html, /id="fotos"/);
+  assert.doesNotMatch(text(html), /sin fotos/i);
+  assert.match(html, /og:image" content="https:\/\/yoinit\.app\/assets\/images\/og-yoinit-1200x630\.png"/);
+  raw.club.photos = [fx.activeProfile.club.photos[0]];
+  assert.doesNotMatch(renderClubPage(parseProfile(raw), activeLive(), { now: NOW }), /id="fotos"/);
+});
+
+test('portada: imagen con srcset, dimensiones, prioridad alta y sin lazy; el resto lazy', () => {
+  const html = renderClubPage(active(), activeLive(), { now: NOW });
+  const hero = html.match(/<img[^>]*fetchpriority="high"[^>]*>/)[0];
+  assert.match(hero, /srcset="[^"]*480w[^"]*800w[^"]*1200w"/);
+  assert.match(hero, /width="1200" height="900"/);
+  assert.doesNotMatch(hero, /loading="lazy"/);
+  const others = [...html.matchAll(/<img[^>]*src="\/img\/clubes[^>]*>/g)].map((m) => m[0]).filter((s) => !s.includes('fetchpriority'));
+  assert.ok(others.length > 3);
+  for (const o of others) assert.match(o, /loading="lazy"/);
+  assert.match(html, /og:image" content="https:\/\/yoinit\.app\/img\/clubes\/[^"]+\?w=1200"/);
+  assert.match(html, /og:image:alt" content="CCS Pádel Club, Caracas"/);
+  assert.match(html, /place:location:latitude" content="10\.4969"/);
+});
+
+// ---------------------------------------------------------------- privacidad y escapado
+
+test('campos prohibidos y datos de personas ausentes del HTML', () => {
+  const html = renderClubPage(active(), activeLive(), { now: NOW });
+  for (const s of ['payout', 'ES00-SECRETA', 'created_by', 'user-uuid', 'Pedro', 'players', 'Ana', 'secreto', 'internal_id', 'no-debe-salir', fx.CLUB_ID + '"', 'inventado', 'is_seeded', 'avatar']) {
+    assert.equal(html.includes(s), false, s);
+  }
+  // el id del club solo puede aparecer dentro de rutas de foto (/img/clubes/<id>/...)
+  for (const m of html.matchAll(new RegExp(fx.CLUB_ID, 'g'))) assert.equal(html.slice(m.index - 12, m.index), '/img/clubes/');
+});
+
+test('escapado: nombre, descripcion, direccion, frase, cancha y evento con HTML hostil', () => {
+  const raw = clone(fx.activeProfile);
+  const evil = '<script>alert(1)</script>"\'&';
+  raw.club.name = `Club ${evil}`;
+  raw.club.description = evil;
+  raw.club.address = evil;
+  raw.club.city = evil;
+  raw.page.tagline = `Frase larga ${evil}`;
+  const live = clone(fx.activeLive);
+  live.matches[0].court_name = evil;
+  live.events[0].title = evil;
+  live.events[0].instructor_name = evil;
+  live.events[0].description_excerpt = evil;
+  const html = renderClubPage(parseProfile(raw), parseLive(live, NOW), { now: NOW });
+  assert.equal(html.includes('<script>alert(1)'), false);
+  assert.equal((html.match(/<script>/g) || []).length, 1, 'solo el script propio de la clase cl-js');
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  // el JSON-LD escapa < > & y sigue siendo JSON valido
+  const ld = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/gs).join('');
+  assert.equal(ld.includes('<script>alert'), false);
+  assert.equal(ldBlocks(html)[0].name, `Club ${evil}`);
+  // instagram: solo desde un handle validado
+  raw.page.instagram = 'x"><script>';
+  assert.doesNotMatch(renderClubPage(parseProfile(raw), null, { liveOk: false, now: NOW }), /instagram\.com/);
+});
+
+// ---------------------------------------------------------------- SEO
+
+test('JSON-LD: tipos, campos y valores del club activo', () => {
+  const html = renderClubPage(active(), activeLive(), { now: NOW });
+  const blocks = ldBlocks(html);
+  assert.deepEqual(blocks.map((b) => b['@type']), ['SportsActivityLocation', 'SportsEvent', 'BreadcrumbList', 'FAQPage']);
+  const club = blocks[0];
+  assert.equal(club['@id'], 'https://yoinit.app/clubes/ccs-padel-club/#club');
+  assert.equal(club.name, 'CCS Pádel Club');
+  assert.equal(club.telephone, '+584121234567');
+  assert.deepEqual(club.address, { '@type': 'PostalAddress', streetAddress: 'Av. Andrés Bello, edificio Torre Norte, nivel PB', addressLocality: 'Caracas', addressRegion: 'Miranda', addressCountry: 'VE' });
+  assert.deepEqual(club.geo, { '@type': 'GeoCoordinates', latitude: 10.4969, longitude: -66.8495 });
+  assert.equal(club.priceRange, '$20-$32');
+  assert.equal(club.currenciesAccepted, 'USD');
+  assert.equal(club.image.length, 6);
+  assert.match(club.image[0], /^https:\/\/yoinit\.app\/img\/clubes\/.+\?w=1200$/);
+  assert.deepEqual(club.sameAs, ['https://www.instagram.com/ccspadel']);
+  assert.match(club.hasMap, /google\.com\/maps\/dir\/\?api=1&destination=10\.4969,-66\.8495&destination_place_id=ChIJ/);
+  assert.equal(club.amenityFeature.length, 5);
+  assert.equal(club.aggregateRating, undefined);
+  assert.equal(club.review, undefined);
+  const specs = club.openingHoursSpecification;
+  assert.equal(specs.length, 6, 'domingo cerrado no se declara');
+  assert.deepEqual(specs.find((s) => s.dayOfWeek.endsWith('Friday')), { '@type': 'OpeningHoursSpecification', dayOfWeek: 'https://schema.org/Friday', opens: '07:00', closes: '23:59' });
+  const ev = blocks[1];
+  assert.equal(ev.name, 'Clínica de bandeja');
+  assert.equal(ev.startDate, '2026-12-13T09:00:00-04:00');
+  assert.equal(ev.endDate, '2026-12-13T10:30:00-04:00');
+  assert.equal(ev.eventStatus, 'https://schema.org/EventScheduled');
+  assert.equal(ev.eventAttendanceMode, 'https://schema.org/OfflineEventAttendanceMode');
+  assert.deepEqual(ev.location, { '@id': 'https://yoinit.app/clubes/ccs-padel-club/#club' });
+  assert.equal(ev.offers.price, '15');
+  assert.equal(ev.offers.availability, 'https://schema.org/InStock');
+  assert.equal(ev.sport, 'Pádel');
+  assert.deepEqual(blocks[2].itemListElement.map((i) => i.name), ['YoinIt', 'Clubes', 'CCS Pádel Club']);
+  assert.equal(blocks[2].itemListElement[2].item, 'https://yoinit.app/clubes/ccs-padel-club/');
+  assert.equal(blocks[3].mainEntity.length, 5);
+  assert.equal(blocks[3].mainEntity[0].name, '¿Cómo reservo cancha en CCS Pádel Club?');
+});
+
+test('openingSpec: cierre a medianoche y horario que cruza el dia', () => {
+  const s = openingSpec({ sat: { open: '20:00', close: '02:00', closed: false }, sun: { open: '08:00', close: '00:00', closed: false } });
+  assert.deepEqual(s.map((x) => [x.dayOfWeek.split('/').pop(), x.opens, x.closes]), [['Saturday', '20:00', '23:59'], ['Sunday', '00:00', '02:00'], ['Sunday', '08:00', '23:59']]);
+});
+
+test('title <= 60 y description <= 155 sin puntos suspensivos', () => {
+  const p = active();
+  assert.equal(pageTitle(p), 'CCS Pádel Club: reserva cancha de pádel en Caracas | YoinIt');
+  const raw = clone(fx.activeProfile);
+  raw.club.name = 'Asociación Deportiva Recreativa Los Palos Grandes';
+  const t = pageTitle(parseProfile(raw));
+  assert.ok(t.length <= 60, t);
+  raw.club.name = 'X'.repeat(70);
+  assert.equal(pageTitle(parseProfile(raw)), `${'X'.repeat(70)} | YoinIt`);
+  raw.club.name = 'Club Muy Largo '.repeat(8).trim();
+  const d = pageDescription(parseProfile(raw));
+  assert.ok(d.length <= 155 && !d.endsWith('…') && !d.endsWith('...'), d);
+  assert.equal(trimTo('uno dos tres cuatro', 11), 'uno dos');
+  assert.match(pageDescription(p), /Desde \$20 la hora\.$/);
+  raw.price = null;
+  raw.club.name = 'Club';
+  assert.doesNotMatch(pageDescription(parseProfile(raw)), /Desde/);
+});
+
+test('FAQ: horario agrupado y preguntas solo con dato', () => {
+  assert.equal(hoursSummary(active().club.openingHours), 'De lunes a jueves, de 07:00 a 23:00. Viernes, de 07:00 a 00:00. Sábado, de 08:00 a 22:00. Los domingos no abre.');
+  const raw = clone(fx.activeProfile);
+  raw.club.opening_hours = { mon: { open: '07:00', close: '23:00' }, tue: { open: '07:00', close: '23:00' }, wed: { open: '07:00', close: '23:00' }, sat: { open: '08:00', close: '22:00' }, sun: { open: '08:00', close: '22:00' } };
+  assert.equal(hoursSummary(parseProfile(raw).club.openingHours), 'De lunes a miércoles, de 07:00 a 23:00. Sábado y domingo, de 08:00 a 22:00.');
+  raw.price = null;
+  raw.club.opening_hours = null;
+  raw.club.address = null;
+  const t = text(renderClubPage(parseProfile(raw), activeLive(), { now: NOW }));
+  assert.equal(t.includes('¿Cuánto cuesta'), false);
+  assert.equal(t.includes('¿Qué horario'), false);
+  assert.equal(t.includes('¿Dónde queda'), false);
+  assert.ok(t.includes('¿Cómo reservo cancha'));
+});
+
+test('estado de apertura en hora de Caracas', () => {
+  const h = active().club.openingHours;
+  assert.deepEqual(openStatus(h, NOW), { open: true, text: 'Abierto · cierra 23:00' }); // lun 18:42
+  assert.equal(openStatus(h, new Date('2026-12-09T03:30:00Z')).text, 'Cerrado · abre mañana 07:00'); // lun 23:30
+  assert.equal(openStatus(h, new Date('2026-12-08T09:00:00Z')).text, 'Cerrado · abre a las 07:00'); // lun 05:00
+  assert.equal(openStatus({ wed: { open: '07:00', close: '23:00', closed: false } }, new Date('2026-12-11T16:00:00Z')).text, 'Cerrado · abre el mié 07:00'); // vie
+  assert.equal(openStatus(h, new Date('2026-12-12T04:30:00Z')).text, 'Cerrado · abre a las 08:00'); // sab 00:30, el cierre de las 00:00 ya paso
+  assert.equal(openStatus(h, new Date('2026-12-11T23:30:00Z')).text, 'Abierto · cierra 00:00'); // vie 19:30
+  assert.equal(openStatus(null, NOW), null);
+});
+
+test('categoria corta y accion de enlace validada', () => {
+  assert.equal(categoryBadge(5, 6), 'Cat 5-6');
+  assert.equal(categoryBadge(4, 4), 'Cat 4');
+  assert.equal(categoryBadge(null, null), 'Todas');
+  assert.equal(categoryBadge(1, 7), 'Todas');
+  assert.deepEqual(validAction('2026-12-10', '19:00', NOW), { fecha: '2026-12-10', hora: '19:00' });
+  assert.deepEqual(validAction('2026-12-10', '19:15', NOW), { fecha: '2026-12-10', hora: null });
+  assert.deepEqual(validAction('2026-12-07', '19:00', NOW), { fecha: null, hora: null });
+  assert.deepEqual(validAction('2027-02-01', '19:00', NOW), { fecha: null, hora: null });
+  assert.deepEqual(validAction('<x>', '19:00', NOW), { fecha: null, hora: null });
+});
+
+// ---------------------------------------------------------------- Function: matriz de estados, cabeceras y cache
+
+test('Function: matriz de estados de la tabla 4.1', async () => {
+  const r = {};
+  for (const [k, p] of Object.entries({ ok: '/clubes/ccs-padel-club/', sin: '/clubes/canchas-el-cafetal/', priv: '/clubes/valle-arriba-athletic-club/', gone: '/clubes/padel-las-mercedes/', nf: '/clubes/no-existe/', red: '/clubes/viejo-slug/', roto: '/clubes/club-roto/', reservado: '/clubes/clubes/', raro: '/clubes/ccs-padel-club/otra/', dir: '/clubes/' })) r[k] = await call(p);
+  assert.deepEqual(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.status])), { ok: 200, sin: 200, priv: 200, gone: 410, nf: 404, red: 301, roto: 503, reservado: 404, raro: 404, dir: 404 });
+  assert.equal(r.red.headers.get('Location'), '/clubes/ccs-padel-club/');
+  for (const k of ['gone', 'nf', 'roto', 'reservado', 'raro', 'dir']) assert.equal(r[k].headers.get('X-Robots-Tag'), 'noindex', k);
+  assert.match(await r.gone.text(), /Pádel Las Mercedes cerró/);
+  const nf = await r.nf.text();
+  assert.match(nf, /Este club no está en YoinIt ahora/);
+  assert.match(nf, /name="robots" content="noindex, nofollow"/);
+  assert.equal(r.roto.headers.get('Retry-After'), '30');
+  assert.equal(r.roto.headers.get('Cache-Control'), 'no-store');
+  assert.match(await r.roto.text(), /No pudimos cargar este club ahora/);
+});
+
+test('Function: un slug mal formado o reservado no llama a la API', async () => {
+  const calls = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = api(TABLE, { calls });
+  try {
+    for (const p of ['/clubes/clubes/', '/clubes/AB%20C/', '/clubes/..%2Fx/', '/clubes/a/']) {
+      const parts = p.split('/').filter(Boolean).slice(1).map(decodeURIComponent);
+      const res = await onRequest({ request: new Request(`https://yoinit.app${p}`), env, params: { path: parts } });
+      assert.ok([404, 301].includes(res.status), p);
+    }
+  } finally {
+    globalThis.fetch = orig;
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('Function: barra final y minusculas con 301 conservando la query', async () => {
+  const a = await call('/clubes/ccs-padel-club?utm_source=x');
+  assert.equal(a.status, 301);
+  assert.equal(a.headers.get('Location'), '/clubes/ccs-padel-club/?utm_source=x');
+  const b = await call('/clubes/CCS-Padel-Club/');
+  assert.equal(b.headers.get('Location'), '/clubes/ccs-padel-club/');
+});
+
+test('Function: cabeceras de seguridad, CSP y cache por estado', async () => {
+  const ok = await call('/clubes/ccs-padel-club/');
+  assert.equal(ok.headers.get('Content-Security-Policy'), CSP);
+  assert.equal(ok.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.equal(ok.headers.get('Cache-Control'), 'public, max-age=0, s-maxage=60');
+  assert.equal(ok.headers.get('X-Robots-Tag'), null);
+  assert.match(ok.headers.get('Content-Type'), /text\/html; charset=utf-8/);
+  const degraded = await call('/clubes/live-roto/');
+  assert.equal(degraded.status, 200);
+  assert.equal(degraded.headers.get('Cache-Control'), 'public, max-age=0, s-maxage=10');
+  assert.match(await degraded.text(), /No pudimos cargar las horas libres ahora/);
+  const gone = await call('/clubes/padel-las-mercedes/');
+  assert.equal(gone.headers.get('Cache-Control'), 'public, max-age=0, s-maxage=60');
+  const inter = await call('/clubes/ccs-padel-club/reservar/');
+  assert.equal(inter.headers.get('Cache-Control'), 'private, max-age=0');
+  assert.equal(inter.headers.get('X-Robots-Tag'), 'noindex');
+  assert.equal((await onRequest({ request: new Request('https://yoinit.app/clubes/x/', { method: 'POST' }), env, params: { path: ['x'] } })).status, 405);
+});
+
+test('Function: club no indexable (API sin indexable) sale con noindex en meta y cabecera', async () => {
+  const t = { 'ccs-padel-club': { profile: { ...fx.activeProfile, indexable: false }, live: fx.activeLive } };
+  const res = await call('/clubes/ccs-padel-club/', env, t);
+  assert.equal(res.headers.get('X-Robots-Tag'), 'noindex');
+  assert.match(await res.text(), /name="robots" content="noindex, nofollow"/);
+});
+
+test('Function: un privado no consulta la parte viva y un 503 no se cachea', async () => {
+  const calls = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = api(TABLE, { calls });
+  try {
+    await onRequest({ request: new Request('https://yoinit.app/clubes/valle-arriba-athletic-club/'), env, params: { path: ['valle-arriba-athletic-club'] } });
+  } finally {
+    globalThis.fetch = orig;
+  }
+  assert.deepEqual(calls.map((c) => c.part), ['profile']);
+});
+
+test('intermedias: reservar con hora, crear, 302 si el club no admite la accion', async () => {
+  const res = await call('/clubes/ccs-padel-club/reservar/?fecha=2026-12-10&hora=19:00');
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /name="robots" content="noindex, nofollow"/);
+  assert.match(html, /Abriendo YoinIt/);
+  assert.match(html, /Abrir la app/);
+  assert.match(html, /Volver a CCS Pádel Club/);
+  assert.match(html, /data-scheme="com\.yoinit\.app:\/\/open\/"/, 'Q-4 = A: sin ruta profunda');
+  const crear = await (await call('/clubes/ccs-padel-club/crear/')).text();
+  assert.match(crear, /Vas a armar una partida en CCS Pádel Club\./);
+  assert.equal((await call('/clubes/canchas-el-cafetal/reservar/')).status, 302);
+  assert.equal((await call('/clubes/canchas-el-cafetal/crear/')).status, 200);
+  assert.equal((await call('/clubes/valle-arriba-athletic-club/crear/')).status, 302);
+});
+
+test('enlaces profundos: apagados por defecto, un punto de configuracion los enciende', () => {
+  const p = active();
+  const off = renderIntermediate(p, 'reservar', { fecha: '2026-12-10', hora: '19:00', now: NOW });
+  const on = renderIntermediate(p, 'reservar', { fecha: '2026-12-10', hora: '19:00', now: NOW, deepLinks: true });
+  assert.match(off, /Vas a reservar en CCS Pádel Club el jueves 10 de diciembre a las 19:00\./);
+  assert.match(off, /data-deep-links="0"/);
+  assert.match(on, /data-scheme="com\.yoinit\.app:\/\/open\/clubes\/ccs-padel-club\/reservar\?fecha=2026-12-10&amp;hora=19:00"/);
+  assert.doesNotMatch(renderClubPage(p, activeLive(), { now: NOW }), /app-argument/);
+  assert.match(renderClubPage(p, activeLive(), { now: NOW, deepLinks: true }), /app-id=6824063226, app-argument=https:\/\/yoinit\.app\/clubes\/ccs-padel-club\//);
+  assert.match(renderIntermediate(p, 'reservar', { now: NOW }), /Vas a reservar en CCS Pádel Club\./);
+});
+
+test('paginas de estado: 410 con otros clubes, 404 y 503 con copy exacto', () => {
+  const g = renderGone(parseProfile(clone(fx.goneProfile)));
+  assert.match(g, /Según lo último que sabemos, este club ya no abre\. Mira otros en Caracas\./);
+  assert.match(g, /href="\/clubes\/padel-altamira\/"/);
+  assert.match(renderNotFound(), /Puede que haya cambiado de enlace o que ya no reciba reservas por aquí\./);
+  assert.match(renderUnavailable(), /Vuelve a intentarlo en un minuto\./);
+});
+
+// ---------------------------------------------------------------- CSP, CSS, robots, tokens
+
+test('CSP: igual a la de /categorias/* y a la de partidas-de-padel', () => {
+  const headers = read('_headers');
+  const block = headers.slice(headers.indexOf('/categorias/*'));
+  assert.ok(block.includes(`Content-Security-Policy: ${CSP}`));
+  assert.equal(CSP, OPEN_CSP);
+  assert.match(CSP, /img-src 'self' data:/);
+});
+
+test('CSS: cero hex sueltos, prefijo cl- y presupuesto; tokens nuevos en styles.css', () => {
+  const css = read('assets/css/club.css');
+  assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/);
+  assert.doesNotMatch(css, /\b(rgba?|hsla?)\(/);
+  const selectors = [...css.matchAll(/^([.#][A-Za-z][\w-]*)/gm)].map((m) => m[1]);
+  assert.ok(selectors.every((s) => s.startsWith('.cl-')), selectors.filter((s) => !s.startsWith('.cl-')).join(','));
+  const vars = new Set([...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]));
+  const tokens = read('assets/css/styles.css') + read('assets/css/design.css');
+  for (const v of vars) assert.ok(tokens.includes(`${v}:`), `token ${v} sin definir`);
+  assert.ok(read('assets/js/club-landing.js').length < 7000);
+});
+
+test('JS y vendor: sin hex en club-landing.js y QR valido', () => {
+  assert.doesNotMatch(read('assets/js/club-landing.js'), /#[0-9a-fA-F]{6}\b/);
+  assert.match(read('assets/js/vendor/qrcode.js'), /Licensed under the MIT license/);
+  const svg = qrSvg('https://yoinit.app/clubes/ccs-padel-club/?utm_source=yoinit_web');
+  assert.match(svg, /^<svg viewBox="0 0 \d+ \d+"/);
+  assert.match(svg, /<path class="cl-qr__fg" d="M/);
+});
+
+test('robots.txt: cierra intermedias y fotos, deja /clubes/ abierto', () => {
+  const robots = read('robots.txt');
+  assert.match(robots, /Disallow: \/clubes\/\*\/reservar\/\n/);
+  assert.match(robots, /Disallow: \/clubes\/\*\/crear\/\n/);
+  assert.match(robots, /Disallow: \/img\/\n/);
+  assert.doesNotMatch(robots, /Disallow: \/clubes\/\n/);
+  for (const p of ['/pelotas/', '/captcha/', '/auth/', '/r/', '/grupos/', '/partidas/', '/eliminar-cuenta/']) assert.match(robots, new RegExp(`Disallow: ${p}\\n`));
+});
+
+// ---------------------------------------------------------------- proxy de fotos y logica del navegador
+
+test('proxy de fotos: valida ruta y ancho, solo raster, cache inmutable', async () => {
+  const path = `${fx.CLUB_ID}/00000001-aaaa-4bbb-8ccc-dddddddddddd.webp`;
+  const e = { CLUB_STORAGE_URL: 'https://abc.supabase.co' };
+  const run = async (p, w, stub, ev = e) => {
+    const orig = globalThis.fetch;
+    globalThis.fetch = stub;
+    try {
+      return await imgRequest({ request: new Request(`https://yoinit.app/img/clubes/${p}?w=${w}`), env: ev, params: { path: p.split('/') } });
+    } finally {
+      globalThis.fetch = orig;
+    }
+  };
+  const png = async () => new Response(new Uint8Array(10), { headers: { 'content-type': 'image/webp' } });
+  const ok = await run(path, 800, png);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('Cache-Control'), 'public, max-age=2592000, immutable');
+  assert.equal(ok.headers.get('Content-Type'), 'image/webp');
+  assert.equal((await run(path, 999, png)).status, 404);
+  assert.equal((await run('x/y', 800, png)).status, 404);
+  assert.equal((await run(path, 800, async () => new Response('<svg/>', { headers: { 'content-type': 'image/svg+xml' } }))).status, 502);
+  assert.equal((await run(path, 800, async () => new Response('x', { headers: { 'content-type': 'text/html' } }))).status, 502);
+  assert.equal((await run(path, 800, async () => new Response('x', { headers: { 'content-type': 'image/png', 'content-length': String(9 * 1024 * 1024) } }))).status, 502);
+  assert.equal((await run(path, 800, png, {})).status, 503);
+  assert.equal(upstreamUrl({ CLUB_STORAGE_URL: 'https://abc.supabase.co/', CLUB_IMG_TRANSFORM: '1' }, path, 480), `https://abc.supabase.co/storage/v1/render/image/public/club-photos/${path}?width=480&quality=75&resize=contain`);
+  assert.equal(upstreamUrl(e, path, 480), `https://abc.supabase.co/storage/v1/object/public/club-photos/${path}`);
+  assert.equal(upstreamUrl({ CLUB_STORAGE_URL: 'http://evil.example' }, path, 480), null);
+});
+
+test('logica del navegador: plataforma, intent, referrer de Play y dialogo QR', () => {
+  assert.equal(platformOf('Mozilla/5.0 (Linux; Android 14)'), 'android');
+  assert.equal(platformOf('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)'), 'ios');
+  assert.equal(platformOf('Mozilla/5.0 (Macintosh; Intel Mac OS X)', 5), 'ios');
+  assert.equal(platformOf('Mozilla/5.0 (Macintosh; Intel Mac OS X)', 0), 'desktop');
+  const play = clubPlayUrl('https://play.google.com/store/apps/details?id=com.yoinit.app', 'ccs-padel-club', '', null);
+  assert.match(decodeURIComponent(new URL(play).searchParams.get('referrer')), /^utm_source=yoinit_web&utm_medium=club_landing&utm_campaign=club-ccs-padel-club$/);
+  assert.match(clubPlayUrl('https://play.google.com/store/apps/details?id=com.yoinit.app', 's', '?utm_source=instagram&utm_medium=social', null), /utm_source%3Dinstagram/);
+  assert.equal(clubUtm('x', '', null).utm_source, 'yoinit_web');
+  const off = clubIntent({ path: '/clubes/x/reservar', deepLinks: false, playUrl: play });
+  const on = clubIntent({ path: '/clubes/x/reservar', deepLinks: true, playUrl: play });
+  assert.match(off, /^intent:\/\/open\/#Intent;scheme=com\.yoinit\.app;package=com\.yoinit\.app;S\.browser_fallback_url=/);
+  assert.match(on, /^intent:\/\/open\/clubes\/x\/reservar#Intent;/);
+  assert.equal(qrTarget('/clubes/x/reservar/?fecha=2026-12-10&hora=19:00', 'x'), 'https://yoinit.app/clubes/x/reservar/?fecha=2026-12-10&hora=19%3A00&utm_source=yoinit_web&utm_medium=qr&utm_campaign=club-x');
+  assert.equal(dialogText({ cta: 'reservar_hora', club: 'C', fecha: '2026-12-10', hora: '19:00' }), 'Escanea el código para reservar el jueves 10 de diciembre a las 19:00.');
+  assert.equal(dialogText({ cta: 'crear', club: 'C' }), 'Escanea el código para armar una partida en C.');
+  assert.equal(dialogText({ cta: 'reservar', club: 'C' }), 'Escanea el código para reservar en C desde la app.');
+});
+
+test('medicion: club_cta_click (GA4) y Schedule (Meta) con lista cerrada', () => {
+  assert.deepEqual(clubCtaParams('reservar_hora', 'ccs-padel-club'), { club_slug: 'ccs-padel-club', cta: 'reservar_hora' });
+  assert.equal(clubCtaParams('otra', 'x'), null);
+  assert.deepEqual(clubCtaParams('whatsapp', 'MAL SLUG'), { club_slug: '', cta: 'whatsapp' });
+  assert.deepEqual(clubScheduleParams('unirme'), { content_name: 'unirme', content_category: 'club_landing' });
+  assert.equal(clubScheduleParams('whatsapp'), null);
+});
+
+test('WhatsApp y telefono solo en Contacto/aside, nunca en portada ni barra fija', () => {
+  const html = renderClubPage(active(), activeLive(), { now: NOW });
+  const hero = html.match(/<section class="cl-hero"[\s\S]*?<\/section>/)[0];
+  const sticky = html.match(/<div class="cl-sticky"[\s\S]*?<\/div>\s*<footer|<div class="cl-sticky"[\s\S]*?<\/div>/)[0];
+  for (const part of [hero, sticky]) assert.doesNotMatch(part, /wa\.me|tel:/);
+  assert.match(html, /https:\/\/wa\.me\/584141234567\?text=Hola%2C%20te%20escribo%20desde%20YoinIt\./);
+  assert.match(html, /href="tel:\+584121234567"/);
+  assert.match(html, /waze\.com\/ul\?ll=10\.4969,-66\.8495&amp;navigate=yes/);
+});
