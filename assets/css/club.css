@@ -180,6 +180,9 @@
 .cl-nc__img { display: block; aspect-ratio: 16 / 10; border-radius: 14px; overflow: hidden; background: var(--yo-surface); }
 .cl-nc b { font: 800 15.5px/1.15 Archivo, sans-serif; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .cl-nc .cl-mc__m { margin-top: 0; }
+.cl-priv { display: flex; flex-direction: column; gap: 12px; padding: 20px; border-radius: 18px; background: var(--yo-surface); border: 1px solid var(--yo-line); }
+.cl-priv__h { display: flex; align-items: center; gap: 10px; color: var(--yo-text-2); }
+.cl-priv .cl-appb__btns { margin-top: 4px; }
 .cl-appb, .cl-claim { display: flex; flex-direction: column; gap: 12px; padding: 20px; border-radius: 18px; background: var(--yo-surface); }
 .cl-claim { padding: 18px; border: 1px solid var(--yo-line); }
 .cl-appb__btns { display: flex; flex-direction: column; gap: 12px; }

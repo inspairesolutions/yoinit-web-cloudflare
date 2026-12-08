@@ -223,12 +223,60 @@ test('club privado listado: sin canchas, precios, horas libres, partidas ni even
   const real = text(renderClubPage(parseProfile(clone(fx.privateProfile)), parseLive(clone(fx.privateLive), NOW), { now: NOW }));
   for (const s of ['Próximos 7 días', 'Partidas abiertas', '$40', '5 canchas']) assert.equal(real.includes(s), false, `real: ${s}`);
   assert.ok(t.includes('Club privado') && t.includes('Pedir acceso en la app'));
-  assert.ok(t.includes('Aquí solo reservan y juegan los socios. Si eres socio, pide acceso desde la app.'));
+  assert.ok(t.includes('Este club es solo para socios. Si eres socio, pídele al club tu enlace de acceso o pide acceso desde la app.'));
   for (const s of ['Próximos 7 días', 'Partidas abiertas', 'Clases y torneos', '$40', '$60', '5 canchas']) assert.equal(t.includes(s), false, s);
   assert.ok(t.includes('¿Puedo jugar si no soy socio?'));
   assert.match(pageTitle(p), /club privado en Caracas/);
   assert.equal(ldBlocks(html)[0].priceRange, undefined);
   assert.equal(ldBlocks(html).some((b) => b['@type'] === 'SportsEvent'), false);
+});
+
+test('club privado: aviso con candado y pill Privado, descargas, sin reservar/crear/oferta, JSON-LD válido', () => {
+  const html = renderClubPage(parseProfile(clone(fx.privateProfile)), parseLive(clone(fx.privateLive), NOW), { now: NOW });
+  const t = text(html);
+  assert.match(html, /<section class="cl-sec" id="solo-socios"[\s\S]*?class="cl-tag">Privado<\/span>[\s\S]*?data-store="ios"[\s\S]*?data-store="android"/);
+  assert.match(html, /id="solo-socios"[\s\S]*?<svg/);
+  assert.equal((html.match(/data-store="ios"/g) || []).length, 1, 'una sola franja de descarga');
+  for (const s of ['Reservar cancha', 'Crear partida', 'Reserva y arma partida', 'Horas libres', 'Ver horas libres', 'Clases y torneos']) assert.equal(t.includes(s), false, s);
+  assert.equal(/data-club-cta="(reservar|crear|reservar_hora)"/.test(html), false);
+  assert.ok(t.includes('Pedir acceso en la app') && t.includes('Cómo llegar') && t.includes('Horario de apertura'));
+  const ld = ldBlocks(html);
+  assert.equal(ld[0].priceRange, undefined);
+  assert.equal(JSON.stringify(ld).includes('Offer'), false);
+  assert.equal(JSON.stringify(ld).includes('reserv'), false);
+  assert.match(html, /name="robots" content="index, follow/);
+  assert.equal(pageDescription(parseProfile(clone(fx.privateProfile))).includes('Reserva'), false);
+});
+
+test('club normal: la landing no lleva el aviso de privado', () => {
+  const html = renderClubPage(active(), activeLive(), { now: NOW });
+  assert.equal(html.includes('solo-socios'), false);
+  assert.equal(html.includes('cl-priv'), false);
+  assert.ok(html.includes('id="app"'));
+});
+
+test('directorio con privados mezclados: etiqueta, sin precio ni canchas, textos de ciudad y sitemap', async () => {
+  const d = clone(fx.directory);
+  d.clubs[2].kind = 'private';
+  const html = await dirHtml(d);
+  const t = text(html);
+  const card = html.match(/<li[^>]*><a class="cl-dc" href="\/clubes\/valle-arriba-athletic-club\/">[\s\S]*?<\/li>/)[0];
+  assert.match(card, /cl-dtag">[\s\S]*?Club privado/);
+  assert.ok(text(card).includes('Solo socios'));
+  assert.equal(/cl-dprice|cancha|Desde/.test(card), false);
+  // Caracas: 1 reservable de 3 (con un sin reclamar y un privado sin precio)
+  assert.ok(t.includes('1 reserva por YoinIt, desde $20 la hora'));
+  // solo privados: sin frase de reserva ni precio global
+  const only = clone(fx.directory);
+  only.clubs = [{ ...only.clubs[2], kind: 'private' }];
+  const o = await dirHtml(only);
+  const ot = text(o);
+  assert.ok(ot.includes('1 club de pádel en Caracas, Miranda.'));
+  assert.equal(/reserva(n)? por YoinIt desde|Desde \$/.test(ot), false);
+  assert.equal(o.includes('cl-dstats') && /<dt>Desde<\/dt>/.test(o), false);
+  assert.match(o, /name="robots" content="index, follow/);
+  const { renderSitemap } = await import('../functions/_lib/clubPage.js');
+  assert.ok(renderSitemap(parseDirectory(only)).includes('/clubes/valle-arriba-athletic-club/'));
 });
 
 test('horas apagadas por el club: tabla de horario y "Ver horas libres en la app"', () => {

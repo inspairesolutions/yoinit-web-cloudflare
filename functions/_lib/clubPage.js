@@ -374,7 +374,6 @@ function heroSection(profile, now) {
   const status = statusPill(profile, now);
   const price = priceBlock(profile);
   const pills = status || price ? `<div class="cl-pills">${status}${price}</div>` : '';
-  const privNote = profile.kind === 'private' ? '<p class="cl-txt">Aquí solo reservan y juegan los socios. Si eres socio, pide acceso desde la app.</p>' : '';
   const maps = mapsUrl(club);
   const how = maps ? `<a class="cl-btn cl-btn--s" href="#como-llegar" data-club-cta="como_llegar" data-club-slug="${attr(profile.slug)}">Cómo llegar</a>` : '';
   return `<section class="cl-hero" aria-labelledby="club-nombre">
@@ -383,7 +382,6 @@ function heroSection(profile, now) {
   ${tag}
   ${zone || courts ? `<p class="cl-meta">${[zone, courts].filter(Boolean).map((t) => `<span class="cl-meta__l">${e(t)}</span>`).join('')}</p>` : ''}
   ${pills}
-  ${privNote}
   <div class="cl-ctas" data-hero-cta>
     ${appLink({ href: cta.href, label: cta.label, cls: 'cl-btn--p cl-btn--full', cta: cta.cta, slug: profile.slug, path: cta.path })}
     ${how}
@@ -679,6 +677,18 @@ function nearbySection(profile) {
 </section>`;
 }
 
+// Aviso del club privado (§5.5 de docs/club-landing.md): sustituye a horas libres, partidas y la franja de la app.
+function privateSection() {
+  return `<section class="cl-sec" id="solo-socios" aria-labelledby="privado-t">
+  <div class="cl-priv">
+    <div class="cl-priv__h"><span class="cl-priv__i" aria-hidden="true">${ic('lock', 22)}</span><span class="cl-tag">Privado</span></div>
+    <h2 class="cl-h2" id="privado-t">Solo para socios</h2>
+    <p class="cl-txt">Este club es solo para socios. Si eres socio, pídele al club tu enlace de acceso o pide acceso desde la app.</p>
+    <div class="cl-appb__btns">${dlButtons(' cl-btn--full')}</div>
+  </div>
+</section>`;
+}
+
 function appSection() {
   return `<section class="cl-sec cl-sec--wide" id="app" aria-labelledby="app-t">
   <div class="cl-appb">
@@ -714,7 +724,7 @@ function aside(profile, now) {
     ${wa ? `<a class="cl-btn cl-btn--t cl-btn--full" href="${attr(wa)}" rel="noopener" data-club-cta="whatsapp" data-club-slug="${slug}">${ic('wa')}Escribir por WhatsApp</a>` : ''}
     <div class="cl-two">${tel ? `<a class="cl-btn cl-btn--t" href="tel:${tel}" data-club-cta="llamar" data-club-slug="${slug}">Llamar</a>` : ''}${maps ? `<a class="cl-btn cl-btn--t" href="#como-llegar" data-club-cta="como_llegar" data-club-slug="${slug}">Cómo llegar</a>` : ''}</div>`
       : '';
-  return `<aside class="cl-aside" aria-label="Reservar en ${attr(club.name)}">
+  return `<aside class="cl-aside" aria-label="${profile.kind === 'private' ? 'Acceso a' : 'Reservar en'} ${attr(club.name)}">
     ${price}
     ${status}
     ${appLink({ href: cta.href, label: cta.label, cls: 'cl-btn--p cl-btn--full', cta: cta.cta, slug: profile.slug, path: cta.path })}
@@ -922,6 +932,7 @@ export function renderClubPage(profile, live, { liveOk = true, now = new Date(),
   const unclaimed = profile.kind === 'unclaimed';
   const privateKind = profile.kind === 'private';
   const main = [
+    privateKind ? privateSection() : '',
     profile.kind === 'active' ? availabilitySection(profile, lv, liveOk, now) : '',
     matchesSection(profile, lv, liveOk, now),
     unclaimed ? `<section class="cl-sec" id="reclamar">${claimBlock()}</section>` : '',
@@ -946,7 +957,7 @@ ${aside(profile, now)}
     </div>
   </div>
 ${nearbySection(profile)}
-${appSection()}
+${privateKind ? '' : appSection()}
 </main>
 ${stickyBar(profile)}
 ${footer(deepLinks)}`;
