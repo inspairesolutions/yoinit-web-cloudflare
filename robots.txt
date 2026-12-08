@@ -11,6 +11,9 @@ Disallow: /eliminar-cuenta/
 Disallow: /clubes/*/reservar/
 Disallow: /clubes/*/crear/
 Disallow: /img/
+# Fotos de las landings de club: Google las necesita para renderizar, LocalBusiness.image y Google Imagenes.
+# La mas especifica gana; el resto de /img/ sigue cerrado.
+Allow: /img/clubes/
 
 Sitemap: https://yoinit.app/sitemap.xml
 Sitemap: https://yoinit.app/sitemap-clubes.xml

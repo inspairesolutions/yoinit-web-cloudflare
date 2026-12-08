@@ -565,6 +565,8 @@ test('robots.txt: cierra intermedias y fotos, deja /clubes/ abierto', () => {
   assert.match(robots, /Disallow: \/clubes\/\*\/reservar\/\n/);
   assert.match(robots, /Disallow: \/clubes\/\*\/crear\/\n/);
   assert.match(robots, /Disallow: \/img\/\n/);
+  assert.match(robots, /Allow: \/img\/clubes\/\n/);
+  assert.doesNotMatch(robots, /Disallow: \/img\/clubes/);
   assert.doesNotMatch(robots, /Disallow: \/clubes\/\n/);
   for (const p of ['/pelotas/', '/captcha/', '/auth/', '/r/', '/grupos/', '/partidas/', '/eliminar-cuenta/']) assert.match(robots, new RegExp(`Disallow: ${p}\\n`));
 });
@@ -588,6 +590,7 @@ test('proxy de fotos: valida ruta y ancho, solo raster, cache inmutable', async 
   assert.equal(ok.status, 200);
   assert.equal(ok.headers.get('Cache-Control'), 'public, max-age=2592000, immutable');
   assert.equal(ok.headers.get('Content-Type'), 'image/webp');
+  assert.equal(ok.headers.get('X-Robots-Tag'), null); // Google Imagenes puede indexar la foto servida
   assert.equal((await run(path, 999, png)).status, 404);
   assert.equal((await run('x/y', 800, png)).status, 404);
   assert.equal((await run(path, 800, async () => new Response('<svg/>', { headers: { 'content-type': 'image/svg+xml' } }))).status, 502);
