@@ -231,6 +231,7 @@ function header(current) {
       <nav aria-label="Navegación principal" class="privacy-header__nav">
         <a href="/">Inicio</a>
         <a href="${HUB_PATH}"${cur('hub')}>Partidas</a>
+        <a href="/clubes/">Clubes</a>
         <a href="/categorias/">Categorías</a>
         <a href="/#contacto" class="privacy-header__cta">Contacto</a>
       </nav>
@@ -248,6 +249,7 @@ function footer() {
       <nav aria-label="Enlaces del pie de página">
         <a href="/">Inicio</a>
         <a href="${HUB_PATH}">Partidas de pádel</a>
+        <a href="/clubes/">Clubes</a>
         <a href="/categorias/">Categorías</a>
         <a href="/terminos/">Términos</a>
         <a href="/privacidad/">Privacidad</a>

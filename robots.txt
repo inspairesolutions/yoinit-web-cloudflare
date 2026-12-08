@@ -13,3 +13,4 @@ Disallow: /clubes/*/crear/
 Disallow: /img/
 
 Sitemap: https://yoinit.app/sitemap.xml
+Sitemap: https://yoinit.app/sitemap-clubes.xml

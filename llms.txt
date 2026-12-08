@@ -14,6 +14,7 @@
 - [Partidas de pádel de 5ta categoría](https://yoinit.app/partidas-de-padel/5ta/)
 - [Partidas de pádel de 6ta categoría](https://yoinit.app/partidas-de-padel/6ta/)
 - [Partidas de pádel de 7ma categoría](https://yoinit.app/partidas-de-padel/7ma/)
+- [Clubes](https://yoinit.app/clubes/): página de cada club con horas libres, partidas abiertas y cómo llegar.
 - [Términos y condiciones](https://yoinit.app/terminos/)
 - [Política de privacidad](https://yoinit.app/privacidad/)
 
