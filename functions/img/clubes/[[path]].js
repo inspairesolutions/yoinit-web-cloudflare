@@ -68,7 +68,6 @@ export async function onRequest({ request, env, params, waitUntil }) {
       'Content-Type': type,
       'Cache-Control': 'public, max-age=2592000, immutable',
       'X-Content-Type-Options': 'nosniff',
-      'X-Robots-Tag': 'noindex',
     },
   });
   if (cache && request.method === 'GET') {
