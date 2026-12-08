@@ -1,5 +1,5 @@
 // Carga Google Analytics 4. Solo se importa/ejecuta tras consentimiento (consent.js).
-import { storeClickParams, joinMatchClickParams, CONSENT_DEFAULT, CONSENT_GRANTED, CONSENT_DENIED } from './ga4-logic.js';
+import { clubCtaParams, storeClickParams, joinMatchClickParams, CONSENT_DEFAULT, CONSENT_GRANTED, CONSENT_DENIED } from './ga4-logic.js';
 
 export const GTAG_SRC = 'https://www.googletagmanager.com/gtag/js?id=';
 
@@ -30,6 +30,11 @@ export function loadGa4(measurementId, win = window, doc = document) {
       if (a && a.getAttribute('aria-disabled') !== 'true' && a.getAttribute('href')) {
         const sp = storeClickParams(a.dataset.store);
         if (sp) { win.gtag('event', 'store_click', sp); return; }
+      }
+      const c = e.target && e.target.closest ? e.target.closest('a[data-club-cta]') : null;
+      if (c && !c.dataset.store) {
+        const cp = clubCtaParams(c.dataset.clubCta, c.dataset.clubSlug);
+        if (cp) win.gtag('event', 'club_cta_click', cp);
       }
       const j = e.target && e.target.closest ? e.target.closest('a[data-join-match]') : null;
       if (j && !j.dataset.store && j.getAttribute('aria-disabled') !== 'true' && j.getAttribute('href')) {

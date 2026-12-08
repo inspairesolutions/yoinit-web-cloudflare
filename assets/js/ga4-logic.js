@@ -25,3 +25,11 @@ export function storeClickParams(store) {
   if (store !== 'ios' && store !== 'android') return null;
   return { platform: store };
 }
+
+// Landing de club (docs/club-landing.md §6.4): evento club_cta_click con el slug y el CTA. Lista cerrada de CTA.
+export const CLUB_CTAS = ['reservar', 'reservar_hora', 'unirme', 'evento', 'crear', 'pedir_acceso', 'como_llegar', 'whatsapp', 'llamar', 'instagram', 'qr_abrir'];
+export function clubCtaParams(cta, slug) {
+  if (!CLUB_CTAS.includes(cta)) return null;
+  const s = typeof slug === 'string' && /^[a-z0-9-]{1,60}$/.test(slug) ? slug : '';
+  return { club_slug: s, cta };
+}

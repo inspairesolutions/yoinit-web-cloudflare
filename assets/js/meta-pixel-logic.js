@@ -50,3 +50,9 @@ export function storeLeadParams(store) {
   if (store !== 'ios' && store !== 'android') return null;
   return { content_name: 'store_click', content_category: store };
 }
+
+// Landing de club: Schedule solo para reservar, reservar_hora y unirme (docs/club-landing.md §6.4).
+export const CLUB_SCHEDULE_CTAS = ['reservar', 'reservar_hora', 'unirme'];
+export function clubScheduleParams(cta) {
+  return CLUB_SCHEDULE_CTAS.includes(cta) ? { content_name: cta, content_category: 'club_landing' } : null;
+}
