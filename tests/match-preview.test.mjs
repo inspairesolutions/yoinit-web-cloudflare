@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { applyPreview, escapeHtml, ogDescription, skillToCategory, ogTitle, parseSummary } from '../functions/_lib/matchPreview.js';
+import { applyPreview, PRIVATE_CLUB_TEXT, escapeHtml, ogDescription, skillToCategory, ogTitle, parseSummary } from '../functions/_lib/matchPreview.js';
 
 // APP-SHARE-003: etiquetas OG y bloque de resumen. node --test tests/
 const landing = readFileSync(new URL('../partidas.html', import.meta.url), 'utf8');
@@ -164,4 +164,20 @@ test('partida normal o resumen viejo: sin nada de sembradas', () => {
     const html = applyPreview(landing, s, ctx);
     assert.doesNotMatch(html, /Organiza YoinIt|última versión|juega gratis/);
   }
+});
+
+test('partida de un club privado: aviso sin datos, sin OG con datos y noindex', () => {
+  const s = parseSummary({ private_club: true });
+  assert.deepEqual(s, { privateClub: true });
+  const out = applyPreview(landing, s, ctx);
+  assert.ok(out.includes('Esta partida es de un club privado'));
+  assert.ok(out.includes(PRIVATE_CLUB_TEXT));
+  assert.ok(out.includes('data-action="open-app"'));
+  assert.ok(out.includes('<meta name="robots" content="noindex, nofollow">'));
+  assert.equal(out.includes('Te estamos llevando a tu partida'), false);
+  assert.equal(out.includes('<div class="partida-summary">'), false);
+  assert.equal(out.includes('<!--MATCH-SUMMARY-->'), false);
+  assert.match(out, /og:title" content="Esta partida es de un club privado"/);
+  // el cuerpo sin la clave ni campos sigue siendo "no disponible" (landing generica)
+  assert.equal(parseSummary({}), null);
 });

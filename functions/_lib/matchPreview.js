@@ -21,6 +21,8 @@ export function escapeHtml(value) {
 // descarta (null): ante la duda, la landing genérica.
 export function parseSummary(raw) {
   if (!raw || typeof raw !== 'object') return null;
+  // Partida pública de un club privado (backend 0273): `{ private_club: true }` y nada más.
+  if (raw.private_club === true) return { privateClub: true };
   const startsAt = new Date(raw.starts_at);
   const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -124,8 +126,12 @@ export function ogDescription(s) {
 }
 
 export function ogTags(s, pageUrl, origin) {
-  const title = escapeHtml(ogTitle(s));
-  const desc = escapeHtml(ogDescription(s));
+  return ogBlock(ogTitle(s), ogDescription(s), pageUrl, origin);
+}
+
+function ogBlock(rawTitle, rawDesc, pageUrl, origin) {
+  const title = escapeHtml(rawTitle);
+  const desc = escapeHtml(rawDesc);
   return [
     '<meta property="og:type" content="website">',
     '<meta property="og:site_name" content="YoinIt">',
@@ -185,7 +191,25 @@ const SUMMARY_MARK = '<!--MATCH-SUMMARY-->';
 
 // Inyecta título, descripción, etiquetas OG y bloque de resumen en la landing. Si falta
 // algún marcador devuelve el HTML tal cual en esa parte (nunca lanza).
-export function applyPreview(html, summary, { pageUrl, origin }) {
+export const PRIVATE_CLUB_TITLE = 'Esta partida es de un club privado';
+export const PRIVATE_CLUB_TEXT = 'Pídele a quien te la mandó que te invite desde la app.';
+
+// Partida de un club privado (docs/clubes-privados.md §5.5): sin hora, plantilla, precio ni Open Graph con datos.
+export function applyPrivateClub(html, { pageUrl, origin }) {
+  const title = escapeHtml(`${PRIVATE_CLUB_TITLE} — YoinIt`);
+  const desc = escapeHtml(`${PRIVATE_CLUB_TITLE}. ${PRIVATE_CLUB_TEXT}`);
+  return html
+    .replace(/<title>[\s\S]*?<\/title>/, () => `<title>${title}</title>`)
+    .replace(/<meta name="description" content="[^"]*">/, () => `<meta name="description" content="${desc}">`)
+    .replace(OG_RANGE, () => `<!--OG-START-->\n${ogBlock(PRIVATE_CLUB_TITLE, `${PRIVATE_CLUB_TITLE}. ${PRIVATE_CLUB_TEXT}`, pageUrl, origin)}\n<!--OG-END-->`)
+    .replace(/<h1 class="partida-title">[\s\S]*?<\/h1>/, () => `<h1 class="partida-title">${PRIVATE_CLUB_TITLE}</h1>`)
+    .replace(/(<p class="partida-text" data-state="with-id">)[\s\S]*?(<\/p>)/, (_m, a, b) => `${a}${PRIVATE_CLUB_TEXT}${b}`)
+    .replace(SUMMARY_MARK, '');
+}
+
+export function applyPreview(html, summary, opts) {
+  if (summary.privateClub) return applyPrivateClub(html, opts);
+  const { pageUrl, origin } = opts;
   const title = escapeHtml(`${ogTitle(summary)} — YoinIt`);
   const desc = escapeHtml(ogDescription(summary));
   let out = html

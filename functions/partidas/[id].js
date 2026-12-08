@@ -57,6 +57,7 @@ export async function onRequest({ request, env, params }) {
     const headers = new Headers(base.headers);
     headers.set('Content-Type', 'text/html; charset=utf-8');
     headers.set('Cache-Control', 'public, max-age=60');
+    if (summary.privateClub) headers.set('X-Robots-Tag', 'noindex, nofollow');
     headers.delete('Content-Length');
     headers.delete('ETag');
     return new Response(out, { status: 200, headers });
