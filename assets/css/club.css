@@ -198,11 +198,96 @@
 .cl-footer nav { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .cl-footer nav a, .cl-footer .cookie-prefs { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--yo-text-2); font: 600 14px/1 'Plus Jakarta Sans', sans-serif; }
 
-/* directorio /clubes/ */
-.cl-dir { display: flex; flex-direction: column; gap: 14px; max-width: 1200px; margin: 0 auto; padding: 32px 20px 40px; }
-.cl-dir__g { display: flex; flex-direction: column; gap: 14px; margin-top: 18px; }
-.cl-dir__c { color: var(--yo-muted); margin-top: 4px; }
-.cl-dir__empty { display: flex; flex-direction: column; gap: 14px; max-width: 560px; margin-top: 8px; }
+/* directorio /clubes/: especificacion docs/design/web/ClubDirectorio-spec.md (maqueta ClubDirectorio.html) */
+.cl-dir{display:flex;flex-direction:column;max-width:1240px;margin:0 auto;padding:24px 20px 8px}
+.cl-dir__bc{margin:-12px 0 4px}
+.cl-dir__bc [aria-current]{color:var(--yo-text-2)}
+
+/* portada del directorio */
+.cl-dhero{display:flex;flex-direction:column;gap:20px}
+.cl-dhero__txt{display:flex;flex-direction:column;gap:12px;max-width:640px}
+.cl-dhero__lead{font-size:16px}
+/* marcador: tres cifras. Cifra Archivo, rótulo Jakarta, en filas distintas (nunca en la misma línea) */
+.cl-dstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;border-radius:18px;background:var(--yo-surface);overflow:hidden}
+.cl-dstats>div{display:flex;flex-direction:column;gap:8px;min-width:0;padding:14px 14px 16px}
+.cl-dstats>div+div{border-left:1px solid var(--yo-line)}
+.cl-dstats dt{font:700 11px/1 'Plus Jakarta Sans',sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--yo-muted);white-space:nowrap}
+.cl-dstats dd{margin:0;font:800 26px/1 Archivo,sans-serif;letter-spacing:-.03em;color:var(--yo-text);white-space:nowrap}
+.cl-dstats__u{display:block;margin-top:6px;font:700 13px/1 'Plus Jakarta Sans',sans-serif;letter-spacing:0;color:var(--yo-text-2)}
+
+/* índice de ciudades */
+.cl-dindex{display:flex;flex-direction:column;gap:10px;margin-top:28px}
+.cl-dindex__list{display:flex;gap:8px;margin:0 -20px;padding:0 20px;list-style:none;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,black calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,black calc(100% - 24px),transparent)}
+.cl-dindex__list::-webkit-scrollbar{display:none}
+.cl-dchip{display:inline-flex;align-items:center;gap:8px;flex:none;height:44px;padding:0 15px;border-radius:11px;background:var(--yo-raised);color:var(--yo-text-2);font:600 15px/1 'Plus Jakarta Sans',sans-serif;white-space:nowrap;border:1.5px solid transparent}
+.cl-dchip span{font-weight:700;color:var(--yo-muted)}
+.cl-dchip:hover{border-color:var(--yo-line-2);color:var(--yo-text)}
+
+/* buscador (solo con JS y con >= 9 clubes) */
+.cl-dsearch{position:relative;display:flex;flex-direction:column;gap:8px;margin-top:20px;max-width:560px}
+.cl-dsearch__f{position:relative}
+.cl-dsearch__f .cl-ic{position:absolute;left:15px;top:50%;transform:translateY(-50%);color:var(--yo-muted);pointer-events:none}
+.cl-dsearch__in{width:100%;height:52px;padding:0 48px 0 46px;border-radius:14px;border:1px solid var(--yo-line);background:var(--yo-raised);color:var(--yo-text);font:600 16px/1 'Plus Jakarta Sans',sans-serif;-webkit-appearance:none;appearance:none}
+.cl-dsearch__in::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
+.cl-dsearch__in::placeholder{color:var(--yo-muted);font-weight:500}
+.cl-dsearch__in:focus{outline:none;border:1.5px solid var(--yo-acid);box-shadow:0 0 0 4px var(--yo-focus)}
+.cl-dsearch__x{position:absolute;right:4px;top:4px;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:12px;background:transparent;color:var(--yo-faint);cursor:pointer}
+.cl-dsearch__st{min-height:18px}
+
+/* bloque de ciudad */
+.cl-dcities{display:flex;flex-direction:column;margin-top:12px}
+.cl-dcity{display:flex;flex-direction:column;gap:16px;padding:28px 0;border-top:1px solid var(--yo-line)}
+.cl-dcity:first-child{margin-top:16px}
+.cl-dcity__h{display:flex;flex-direction:column;gap:8px;min-width:0}
+.cl-dcity__t{font-size:22px;line-height:1.1}
+.cl-dcity__h .cl-txt{color:var(--yo-muted)}
+.cl-dgrid{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;list-style:none}
+.cl-dgrid>li{display:flex;min-width:0}
+.cl-dgrid>li>.cl-dc{flex:1;min-width:0}
+.cl-dmore{align-self:flex-start}
+
+/* tarjeta de club: móvil = fila (miniatura 112×84 + datos) */
+.cl-dc{position:relative;display:grid;grid-template-columns:112px minmax(0,1fr);gap:12px;padding:10px;border-radius:18px;background:var(--yo-surface);border:1.5px solid transparent;transition:border-color .2s cubic-bezier(.2,.8,.2,1)}
+.cl-dc:hover{border-color:var(--yo-line-2)}
+.cl-dc__img{position:relative;display:block;width:112px;height:84px;border-radius:12px;overflow:hidden;background:var(--yo-raised)}
+.cl-dc__img img{display:block;width:100%;height:100%;object-fit:cover}
+.cl-dc__b{display:flex;flex-direction:column;gap:4px;min-width:0;padding:2px 2px 0 0}
+.cl-dc__n{font:800 16.5px/1.15 Archivo,sans-serif;letter-spacing:-.02em;color:var(--yo-text);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cl-dc__m{font:500 13px/1.35 'Plus Jakarta Sans',sans-serif;color:var(--yo-muted)}
+.cl-dc__f{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:auto;padding-top:6px}
+.cl-dc__go{display:none}
+/* precio apilado (patrón cl-price): rótulo arriba, cifra abajo; nunca dos fuentes en una línea */
+.cl-dprice{display:flex;flex-direction:column;gap:3px;flex:none}
+.cl-dprice small{font:700 11px/1 'Plus Jakarta Sans',sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--yo-muted)}
+.cl-dprice b{font:800 17px/1 Archivo,sans-serif;letter-spacing:-.03em;color:var(--yo-text);white-space:nowrap}
+.cl-dprice b i{font:700 12.5px/1 Archivo,sans-serif;font-style:normal;letter-spacing:0;color:var(--yo-text-2)}
+/* etiquetas de la tarjeta */
+.cl-dtag{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;min-height:26px;padding:5px 9px;border-radius:8px;background:var(--yo-raised);color:var(--yo-text-2);font:700 12px/1.25 'Plus Jakarta Sans',sans-serif;max-width:100%}
+/* REQUIERE BACKEND (free_slots_today): el único ácido de la tarjeta. Es accionable: hay hora para reservar hoy */
+.cl-dtag--free{background:var(--yo-acid);color:var(--yo-on-acid)}
+
+/* sin resultados de búsqueda = "ciudad vacía" */
+.cl-dnone{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin-top:24px;padding:24px 20px;border-radius:18px;background:var(--yo-surface)}
+.cl-dnone>.cl-ic{color:var(--yo-muted)}
+
+/* cómo se reserva */
+.cl-dhow{display:flex;flex-direction:column;gap:16px;padding:32px 0 28px;border-top:1px solid var(--yo-line)}
+.cl-dhow ol{display:grid;gap:10px;margin:0;padding:0;list-style:none;counter-reset:paso}
+.cl-dhow li{display:grid;grid-template-columns:40px minmax(0,1fr);gap:4px 14px;padding:16px;border-radius:18px;background:var(--yo-surface);counter-increment:paso}
+.cl-dhow li::before{content:counter(paso);grid-row:1 / span 2;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--yo-raised);font:800 18px/1 Archivo,sans-serif;color:var(--yo-text)}
+.cl-dhow h3{font:800 16.5px/1.2 Archivo,sans-serif;letter-spacing:-.02em;align-self:end}
+.cl-dhow li p{font:500 14px/1.45 'Plus Jakarta Sans',sans-serif;color:var(--yo-text-2)}
+
+.cl-dfaq{display:flex;flex-direction:column;gap:12px;padding:28px 0;border-top:1px solid var(--yo-line)}
+
+/* cierre: app + ¿tienes un club? */
+.cl-dend{display:grid;gap:12px;padding:28px 0 32px;border-top:1px solid var(--yo-line)}
+.cl-dend .cl-claim{background:transparent}
+.cl-dend .cl-claim .cl-btn{align-self:stretch}
+
+/* directorio vacío (0 clubes) */
+.cl-dempty{display:flex;flex-direction:column;gap:14px;max-width:640px;margin:8px 0 32px}
+.cl-js .cl-dir:not(.is-q) .cl-dgrid > li.is-extra{display:none}
 
 /* paginas de estado e intermedia */
 .cl-main--state { padding-bottom: 24px; }
@@ -246,7 +331,6 @@
   .cl-ctas { flex-direction: row; }
   .cl-ctas .cl-btn--full { width: auto; flex: 1; }
   .cl-state { padding-top: 64px; }
-  .cl-dir { padding: 48px 32px 56px; }
 }
 
 /* ---------- escritorio: dos columnas, aside pegajoso, mosaico ---------- */
@@ -294,3 +378,51 @@
   .cl-hero, .cl-sec { padding-left: 16px; padding-right: 16px; }
   .cl-days, .cl-strip { margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; }
 }
+
+/* ---------- directorio: 768 y 1080 ---------- */
+@media (min-width:768px){
+  .cl-dir{padding:32px 32px 8px}
+  .cl-dir__bc{display:flex;margin:-16px 0 8px}
+  .cl-dhero__lead{font-size:17px}
+  .cl-dstats{max-width:560px}
+  .cl-dstats>div{padding:16px 18px 18px}
+  .cl-dstats dd{font-size:30px}
+  .cl-dindex__list{flex-wrap:wrap;margin:0;padding:0;overflow:visible;-webkit-mask-image:none;mask-image:none}
+  .cl-dgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+  /* tarjeta vertical: foto 16:10 arriba */
+  .cl-dc{grid-template-columns:1fr;grid-template-rows:auto 1fr;gap:0;padding:0;overflow:hidden}
+  .cl-dc__img{width:100%;height:auto;aspect-ratio:16/10;border-radius:0}
+  .cl-dc__b{gap:6px;padding:14px 16px 16px}
+  .cl-dc__n{font-size:17px;line-height:1.1}
+  .cl-dc__m{font-size:14px}
+  .cl-dc__f{padding-top:14px;margin-top:auto;border-top:1px solid var(--yo-line);margin-top:12px}
+  .cl-dc__go{display:inline-flex;align-items:center;gap:4px;font:700 14px/1 'Plus Jakarta Sans',sans-serif;color:var(--yo-text-2);white-space:nowrap}
+  .cl-dhow ol{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .cl-dhow li{display:flex;flex-direction:column;gap:10px;padding:20px}
+  .cl-dhow h3{align-self:auto}
+  .cl-dend{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  .cl-dend .cl-claim .cl-btn{align-self:flex-start}
+  .cl-dend .cl-appb__btns{flex-direction:column}
+  .cl-dend .cl-appb__btns .cl-btn{flex:none}
+}
+@media (min-width:1080px){
+  .cl-dir{padding:40px 40px 8px}
+  .cl-dir__bc{margin:-24px 0 12px}
+  .cl-dhero{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:40px;align-items:end}
+  .cl-dhero .cl-h1{font-size:48px;line-height:1.02}
+  .cl-dstats{max-width:none}
+  .cl-dstats dd{font-size:34px}
+  .cl-dindex{margin-top:36px}
+  /* fila de ciudad: cabecera a la izquierda (300) + rejilla de 2 a la derecha */
+  .cl-dcity{display:grid;grid-template-columns:300px minmax(0,1fr);gap:40px;padding:36px 0}
+  .cl-dcity__h{position:sticky;top:88px;align-self:start}
+  .cl-dcity__t{font-size:26px}
+  .cl-dend .cl-appb__btns{flex-direction:row}
+  .cl-dend .cl-appb__btns .cl-btn{flex:1;padding:0 12px;font-size:15.5px}
+  .cl-dmore{grid-column:2;justify-self:start}
+  .cl-dhow,.cl-dfaq{display:grid;grid-template-columns:300px minmax(0,1fr);gap:40px;padding:40px 0}
+  .cl-dfaq .cl-faq{max-width:780px}
+  .cl-dend{padding:40px 0 48px}
+}
+@media (prefers-reduced-motion:reduce){.cl-dc{transition:none}}
+@media (max-width:359px){.cl-dir{padding-left:16px;padding-right:16px}.cl-dindex__list{margin:0 -16px;padding:0 16px}}

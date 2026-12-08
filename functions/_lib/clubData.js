@@ -184,6 +184,10 @@ export function parseDirectory(raw) {
       courts: int(c.courts) !== null && c.courts > 0 ? c.courts : null,
       fromHour: num(c.from_hour_usd) !== null && c.from_hour_usd > 0 ? c.from_hour_usd : null,
       lastmod: last,
+      // Opcionales (backend): sin ellos la pagina se ve como hoy. Nunca se inventan.
+      kind: KINDS.includes(c.kind) ? c.kind : null,
+      freeSlotsToday: int(c.free_slots_today) !== null && c.free_slots_today > 0 ? c.free_slots_today : null,
+      sports: (Array.isArray(c.sports) ? c.sports : []).filter((x) => typeof x === 'string' && /^[a-z][a-z0-9_]{0,30}$/.test(x)).slice(0, 8),
     });
     if (clubs.length >= 2000) break;
   }
