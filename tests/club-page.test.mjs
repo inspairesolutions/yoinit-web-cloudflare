@@ -175,7 +175,7 @@ test('club activo: HTML completo, un h1, canonical, index y secciones', () => {
   // las 7 jornadas estan en el HTML inicial (sin JS)
   assert.equal((html.match(/id="dia-2026-12-\d\d"/g) || []).length, 7);
   assert.match(html, /href="\/clubes\/ccs-padel-club\/reservar\/\?fecha=2026-12-08&amp;hora=19:00"/);
-  assert.match(html, /aria-label="Reservar el martes 8 de diciembre a las 19:00, 2 canchas libres"/);
+  assert.match(html, /aria-label="19:00 2 canchas libres, reservar el martes 8 de diciembre"/);
   assert.match(html, /href="\/partidas\/123e4567-e89b-12d3-a456-426614174000"/);
   assert.match(html, /<span class="cl-qr" role="img"/);
   // sin hex sueltos ni emoji en el HTML

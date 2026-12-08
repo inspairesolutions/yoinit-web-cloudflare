@@ -20,7 +20,7 @@
 .cl-meta__l { display: block; }
 .cl-txt { font: 500 16px/1.5 'Plus Jakarta Sans', sans-serif; color: var(--yo-text-2); overflow-wrap: anywhere; }
 .cl-txt--s { font-size: 14px; }
-.cl-micro { font: 500 12px/1.5 'Plus Jakarta Sans', sans-serif; color: var(--yo-faint); }
+.cl-micro { font: 500 12px/1.5 'Plus Jakarta Sans', sans-serif; color: var(--yo-muted); }
 .cl-num { font: 800 16px/1 Archivo, sans-serif; letter-spacing: -.03em; }
 .cl-tagline { font: 600 18px/1.4 'Plus Jakarta Sans', sans-serif; color: var(--yo-text); overflow-wrap: anywhere; }
 

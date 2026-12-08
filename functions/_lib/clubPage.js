@@ -394,7 +394,8 @@ const bandOf = (start) => (start < '12:00' ? 'Mañana' : start < '18:00' ? 'Tard
 const courtsText = (n) => `${n} ${n === 1 ? 'cancha' : 'canchas'}`;
 
 function slotLink(profile, date, s) {
-  const label = `Reservar el ${longDay(date)} a las ${s.start}, ${courtsText(s.courtsFree)} ${s.courtsFree === 1 ? 'libre' : 'libres'}`;
+  // El nombre accesible empieza por el texto visible («19:00 2 canchas»): WCAG 2.5.3 (label-content-name-mismatch).
+  const label = `${s.start} ${courtsText(s.courtsFree)} ${s.courtsFree === 1 ? 'libre' : 'libres'}, reservar el ${longDay(date)}`;
   return `<a class="cl-slot" href="${attr(reservarHref(profile.slug, date, s.start))}" rel="nofollow" data-app-link data-club-cta="reservar_hora" data-club-slug="${attr(profile.slug)}" data-app-path="/clubes/${profile.slug}/reservar?fecha=${date}&amp;hora=${s.start}" data-fecha="${date}" data-hora="${s.start}" aria-label="${attr(label)}"><b>${s.start}</b><span>${courtsText(s.courtsFree)}</span></a>`;
 }
 
