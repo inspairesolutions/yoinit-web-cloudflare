@@ -667,8 +667,9 @@ function nearbyCards(list) {
 }
 const placeholderSmall = () => '<span class="cl-ph" aria-hidden="true"><svg class="cl-ph__court" preserveAspectRatio="none"><use href="#cl-court-lines"/></svg></span>';
 
+// Solo en clubes sin reclamar: la página de un club que ya gestiona su perfil no manda tráfico a otros clubes.
 function nearbySection(profile) {
-  if (!profile.nearby.length) return '';
+  if (profile.kind !== 'unclaimed' || !profile.nearby.length) return '';
   const city = profile.club.city;
   return `<section class="cl-sec cl-sec--wide" id="otros-clubes" aria-labelledby="otros-t">
   <div class="cl-sec__h"><h2 class="cl-sh" id="otros-t">Otros clubes${city ? ` en ${e(city)}` : ''}</h2></div>

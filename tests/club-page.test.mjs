@@ -168,7 +168,7 @@ test('club activo: HTML completo, un h1, canonical, index y secciones', () => {
   assert.equal((html.match(/<h1[\s>]/g) || []).length, 1);
   assert.match(html, /<html lang="es-VE">/);
   const t = text(html);
-  for (const s of ['Reservar cancha', 'Cómo llegar', 'Horas libres', 'Partidas abiertas aquí', 'Clases y torneos', 'Fotos', 'El club', 'Contacto', 'Horario de apertura', 'Preguntas frecuentes', 'Otros clubes en Caracas', 'Reserva y arma partida desde la app', 'Desde $20 la hora', 'Hoy', 'Mañana', 'jue 10', 'vie 11 · lleno', 'lun 14 · cerrado', 'Faltan 2 de 4', 'Falta 1 de 4', 'Cat 5-6', 'Cat 4', 'Partida amistosa', 'Partida competitiva', 'Cancha 1', 'Quedan 4 plazas', 'Con Andrés M.', 'Ver las 8 fotos', 'Actualizado a las 18:42. La cancha se confirma al reservar en la app.', 'Ver más partidas de pádel en Caracas', '4 canchas de pádel', '2 techadas · 2 al aire libre', 'Este día no queda cancha libre. Mira otro día o únete a una partida.', 'El club no abre este día.']) {
+  for (const s of ['Reservar cancha', 'Cómo llegar', 'Horas libres', 'Partidas abiertas aquí', 'Clases y torneos', 'Fotos', 'El club', 'Contacto', 'Horario de apertura', 'Preguntas frecuentes', 'Reserva y arma partida desde la app', 'Desde $20 la hora', 'Hoy', 'Mañana', 'jue 10', 'vie 11 · lleno', 'lun 14 · cerrado', 'Faltan 2 de 4', 'Falta 1 de 4', 'Cat 5-6', 'Cat 4', 'Partida amistosa', 'Partida competitiva', 'Cancha 1', 'Quedan 4 plazas', 'Con Andrés M.', 'Ver las 8 fotos', 'Actualizado a las 18:42. La cancha se confirma al reservar en la app.', 'Ver más partidas de pádel en Caracas', '4 canchas de pádel', '2 techadas · 2 al aire libre', 'Este día no queda cancha libre. Mira otro día o únete a una partida.', 'El club no abre este día.']) {
     assert.ok(t.includes(s), s);
   }
   assert.doesNotMatch(t, /!/);
@@ -895,9 +895,21 @@ test('directorio /clubes/: vacio = noindex, follow, sin marcador ni FAQ, con cie
   assert.match(await roto.text(), /No pudimos cargar los clubes ahora/);
 });
 
-test('landing de club: «Ver todos los clubes» ancla a la ciudad del club en el directorio', () => {
-  const html = renderClubPage(active(), activeLive(), { now: NOW });
-  assert.match(html, /<a class="cl-more" href="\/clubes\/#ciudad-caracas">Ver todos los clubes<\/a>/);
+test('landing de club sin reclamar: «Otros clubes» y «Ver todos los clubes» anclan a la ciudad en el directorio', () => {
+  const html = renderClubPage(parseProfile(clone(fx.unclaimedProfile)), parseLive(clone(fx.unclaimedLive), NOW), { now: NOW });
+  assert.match(html, /id="otros-clubes"/);
+  assert.match(html, /<a class="cl-more" href="\/clubes\/#ciudad-[a-z0-9-]+">Ver todos los clubes<\/a>/);
+});
+
+test('landing de club reclamada (activo y privado): sin «Otros clubes» ni «Ver todos los clubes»', () => {
+  const act = renderClubPage(active(), activeLive(), { now: NOW });
+  const priv = renderClubPage(parseProfile(clone(fx.privateProfile)), parseLive(clone(fx.privateLive), NOW), { now: NOW });
+  for (const html of [act, priv]) {
+    assert.doesNotMatch(html, /id="otros-clubes"/);
+    assert.doesNotMatch(html, /Otros clubes/);
+    assert.doesNotMatch(html, /Ver todos los clubes/);
+    assert.doesNotMatch(html, /cl-near/);
+  }
 });
 
 test('club-directory.js: sin hex, pequeno y sin dependencias', () => {
