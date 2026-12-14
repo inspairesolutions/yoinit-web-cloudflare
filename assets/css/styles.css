@@ -24,6 +24,9 @@
   /* El QR es la unica superficie blanca de la web: un codigo necesita fondo claro para leerse. */
   --yo-qr-bg: #FFFFFF;
   --yo-qr-fg: #12181F;
+  /* Insignias de tienda: negro y blanco fijos, como exigen las marcas de App Store y Google Play. */
+  --yo-store-bg: #000;
+  --yo-store-fg: #fff;
 }
 
 [hidden] { display: none !important; }
@@ -48,7 +51,7 @@ button:disabled { cursor: not-allowed; opacity: .65; }
 .section-intro > p:last-child, .download-section p:not(.eyebrow), .founders p:not(.eyebrow) { color: var(--yo-muted); font-size: 16px; line-height: 1.6; }
 .soon-badge { display: inline-flex; align-items: center; min-height: 28px; padding: 5px 11px; border-radius: 8px; background: rgba(242,193,78,.14); color: var(--yo-warn); margin-bottom: 16px; font-size: 12px; font-weight: 700; }
 .store-buttons { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
-.store-badge { display: inline-flex; gap: 10px; align-items: center; min-height: 62px; padding: 10px 14px; border: 1px solid var(--yo-line); border-radius: 12px; background: #000; color: #fff; text-align: left; }
+.store-badge { display: inline-flex; gap: 10px; align-items: center; min-height: 62px; padding: 10px 14px; border: 1px solid var(--yo-line); border-radius: 12px; background: var(--yo-store-bg); color: var(--yo-store-fg); text-align: left; }
 .store-badge svg { width: 27px; height: 31px; flex: none; }
 .store-badge small { display: block; font-size: 10px; line-height: 1.3; }
 .store-badge strong { display: block; font-size: 21px; line-height: 1.25; letter-spacing: -.04em; font-weight: 600; }

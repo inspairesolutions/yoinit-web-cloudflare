@@ -885,7 +885,7 @@ test('directorio /clubes/: vacio = noindex, follow, sin marcador ni FAQ, con cie
   const t = text(html);
   assert.match(html, /<meta name="robots" content="noindex, follow">/);
   assert.ok(t.includes('Pronto verás aquí los clubes de tu ciudad. Mientras, arma partida desde la app y juega donde ya juegas.'));
-  assert.ok(t.includes('Descargar para iPhone') && t.includes('¿Tienes un club?'));
+  assert.ok(html.includes('aria-label="Descargar en App Store"') && t.includes('¿Tienes un club?'));
   assert.doesNotMatch(html, /cl-dstats|cl-dindex|cl-dcity"|cl-dhow|cl-dfaq/);
   assert.deepEqual(ldBlocks(html).map((b) => b['@type']), ['BreadcrumbList']);
   const roto = await call('/clubes/', env, { __directory: 'boom' });
@@ -957,4 +957,21 @@ test('W2: sitemap.xml, llms.txt, robots.txt y enlace Clubes en cabeceras y pies'
   assert.equal((open.match(/<a href="\/clubes\/">Clubes<\/a>/g) || []).length, 2);
   // el boton "Ver clubes" de las paginas de estado ya apunta a un directorio que existe
   assert.equal(read('functions/_lib/clubPage.js').includes('DISEÑO-PENDIENTE: /clubes/'), false);
+});
+
+test('descarga: insignias de tienda iguales a las de la landing principal en activo, privado y sin reclamar', async () => {
+  const index = read('index.html');
+  const iosSvg = index.match(/<svg viewBox="0 0 24 28".*?<\/svg>/)[0];
+  const andSvg = index.match(/<svg viewBox="0 0 28 30".*?<\/svg>/)[0];
+  for (const slug of ['ccs-padel-club', 'valle-arriba-athletic-club', 'canchas-el-cafetal']) {
+    const html = await (await call(`/clubes/${slug}/`)).text();
+    assert.doesNotMatch(html, /Descargar para (iPhone|Android)/, slug);
+    const ios = html.match(/<a class="store-badge" data-store="ios" href="([^"]+)" rel="noopener" aria-label="Descargar en App Store">(.*?)<\/a>/s);
+    const and = html.match(/<a class="store-badge" data-store="android" href="([^"]+)" rel="noopener" aria-label="Descargar en Google Play">(.*?)<\/a>/s);
+    assert.ok(ios && and, slug);
+    assert.match(ios[1], /^https:\/\/apps\.apple\.com\//);
+    assert.match(and[1], /^https:\/\/play\.google\.com\//);
+    assert.ok(ios[2].startsWith(iosSvg) && ios[2].includes('<small>Descárgala en</small><strong>App Store</strong>'));
+    assert.ok(and[2].startsWith(andSvg) && and[2].includes('<small>Disponible en</small><strong>Google Play</strong>'));
+  }
 });

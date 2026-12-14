@@ -14,7 +14,7 @@ export const CACHE_PAGE_OK = 'public, max-age=0, s-maxage=60';
 export const CACHE_PAGE_DEGRADED = 'public, max-age=0, s-maxage=10';
 export const CACHE_STATE = 'public, max-age=0, s-maxage=60';
 export const CACHE_PRIVATE = 'private, max-age=0';
-export const ASSET_VERSION = '20261208';
+export const ASSET_VERSION = '20261214';
 export const CLUBS_PATH = '/clubes/';
 export const SITE_NAME = 'YoinIt';
 export const IMG_WIDTHS = [480, 800, 1200, 1600];
@@ -357,8 +357,12 @@ function statusPill(profile, now) {
   return `<span class="cl-status${st.open ? '' : ' is-off'}"><i aria-hidden="true"></i>${e(st.text)}</span>`;
 }
 
-function dlButtons(extra = '') {
-  return `<a class="cl-btn cl-btn--s${extra}" href="${APP_STORE_URL}" data-store="ios" rel="noopener">Descargar para iPhone</a><a class="cl-btn cl-btn--s${extra}" href="${PLAY_STORE_URL}" data-store="android" rel="noopener">Descargar para Android</a>`;
+// Insignias de tienda: mismo marcado que `index.html` (.store-badge, estilos en styles.css).
+const STORE_ICON_IOS = '<svg viewBox="0 0 24 28" aria-hidden="true"><path fill="currentColor" d="M17.8 14.8c0-3 2.4-4.5 2.5-4.6-1.4-2.1-3.6-2.4-4.4-2.4-1.9-.2-3.6 1.1-4.5 1.1s-2.4-1.1-4-1c-2.1 0-4.1 1.2-5.2 3.1-2.2 3.8-.6 9.5 1.5 12.6 1 1.5 2.2 3.2 3.8 3.1 1.5 0 2.1-1 4-1s2.5 1 4.1 1c1.7 0 2.7-1.5 3.7-3 .9-1.2 1.5-2.5 1.7-3.1-.1 0-3.2-1.2-3.2-5.8zM14.8 5.9c.9-1.1 1.6-2.6 1.4-4.1-1.3.1-2.9.9-3.8 2-1 1.1-1.7 2.6-1.5 4 1.5.1 3-.8 3.9-1.9z"></path></svg>';
+const STORE_ICON_ANDROID = '<svg viewBox="0 0 28 30" aria-hidden="true"><path fill="#5BC9F4" d="M2 2 16 15 2 28z"></path><path fill="#8DD99C" d="m2 2 18 10-4 3z"></path><path fill="#FFCA62" d="m20 12 6 3-6 3-4-3z"></path><path fill="#F77784" d="m2 28 14-13 4 3z"></path></svg>';
+
+function dlButtons() {
+  return `<a class="store-badge" data-store="ios" href="${APP_STORE_URL}" rel="noopener" aria-label="Descargar en App Store">${STORE_ICON_IOS}<span><small>Descárgala en</small><strong>App Store</strong></span></a><a class="store-badge" data-store="android" href="${PLAY_STORE_URL}" rel="noopener" aria-label="Descargar en Google Play">${STORE_ICON_ANDROID}<span><small>Disponible en</small><strong>Google Play</strong></span></a>`;
 }
 
 // ---------------------------------------------------------------- secciones
@@ -685,7 +689,7 @@ function privateSection() {
     <div class="cl-priv__h"><span class="cl-priv__i" aria-hidden="true">${ic('lock', 22)}</span><span class="cl-tag">Privado</span></div>
     <h2 class="cl-h2" id="privado-t">Solo para socios</h2>
     <p class="cl-txt">Este club es solo para socios. Si eres socio, pídele al club tu enlace de acceso o pide acceso desde la app.</p>
-    <div class="cl-appb__btns">${dlButtons(' cl-btn--full')}</div>
+    <div class="cl-appb__btns">${dlButtons()}</div>
   </div>
 </section>`;
 }
@@ -695,7 +699,7 @@ function appSection() {
   <div class="cl-appb">
     <h2 class="cl-h2" id="app-t">Reserva y arma partida desde la app</h2>
     <p class="cl-txt">Horas libres al momento, partidas de tu categoría y el pago resuelto. Cero grupos de WhatsApp.</p>
-    <div class="cl-appb__btns">${dlButtons(' cl-btn--full')}</div>
+    <div class="cl-appb__btns">${dlButtons()}</div>
   </div>
 </section>`;
 }
@@ -1043,7 +1047,7 @@ ${bodyOpen(header({ current: 'inter' }), ` data-page="inter" data-slug="${attr(s
     <div class="cl-inter__fb" data-fallback>
       <p class="cl-txt">¿No se abrió? Descarga YoinIt y vuelve a tocar el enlace.</p>
       <p class="cl-txt" data-ios-note>Al abrir la app te ofrecemos pegar el enlace para seguir donde ibas.</p>
-      <div class="cl-appb__btns">${dlButtons(' cl-btn--full')}</div>
+      <div class="cl-appb__btns">${dlButtons()}</div>
     </div>
     ${qr}
     <a class="cl-btn cl-btn--g" href="${clubPath(slug)}">Volver a ${e(name)}</a>
