@@ -24,6 +24,9 @@ export const pelotasConfig = {
 export const turnstileConfig = {
   prod: '0x4AAAAAAFoOB9AoraeQQoPG',
   dev: '0x4AAAAAAFoN5z-Z2V-FxJfj',
+  // TEMPORAL (QA general de develop): clave de PRUEBA de Cloudflare, siempre pasa. Solo dev.yoinit.app.
+  // Exige la secret de prueba 1x0000000000000000000000000000000AA en Supabase Auth de dev. Revertir a 'dev' al terminar.
+  test: '1x00000000000000000000AA',
   hosts: {
     'yoinit.app': 'prod',
     'www.yoinit.app': 'prod',
@@ -31,7 +34,7 @@ export const turnstileConfig = {
     'localhost': 'dev',
     '127.0.0.1': 'dev',
     'yoinit-web-cloudflare-pages-dev.pages.dev': 'dev',
-    'dev.yoinit.app': 'dev',
+    'dev.yoinit.app': 'test',
     'yoinit-backend-dev.vercel.app': 'dev',
   },
 };
