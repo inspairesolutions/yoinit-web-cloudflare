@@ -6,6 +6,7 @@ Disallow: /auth/
 Disallow: /r/
 Disallow: /grupos/
 Disallow: /crear
+Disallow: /abrir
 Disallow: /partidas/
 Disallow: /eliminar-cuenta/
 Disallow: /clubes/*/reservar/
