@@ -31,6 +31,14 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const str = (v, max = 4000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const int = (v) => (Number.isInteger(v) ? v : null);
+const positive = (v) => (num(v) !== null && v > 0 ? v : null);
+
+// Precio «desde» de un club o de un dia. Con precio por turno llegan importe y minutos; sin ellos (servidor anterior)
+// se usa el campo viejo, que es por hora: `minutes: null` = «la hora».
+function offer(usd, minutes, hourUsd) {
+  if (positive(usd) !== null && int(minutes) > 0) return { from: usd, minutes };
+  return positive(hourUsd) !== null ? { from: hourUsd, minutes: null } : null;
+}
 
 export function isValidSlug(slug) {
   return typeof slug === 'string' && slug.length >= 3 && slug.length <= 60 && SLUG_RE.test(slug) && !RESERVED_SLUGS.includes(slug);
@@ -78,13 +86,15 @@ function parseNearby(raw) {
     const slug = typeof n.slug === 'string' && isValidSlug(n.slug) ? n.slug : null;
     const name = str(n.name, 120);
     if (!slug || !name) continue;
+    const price = offer(n.from_usd, n.from_minutes, n.from_hour_usd);
     out.push({
       slug,
       name,
       city: str(n.city, 80),
       cover: cleanPhotoPath(n.cover),
       courts: int(n.courts) !== null && n.courts > 0 ? n.courts : null,
-      fromHour: num(n.from_hour_usd) !== null && n.from_hour_usd > 0 ? n.from_hour_usd : null,
+      from: price?.from ?? null,
+      fromMinutes: price?.minutes ?? null,
     });
     if (out.length >= 4) break;
   }
@@ -119,8 +129,9 @@ export function parseProfile(raw) {
     .map((s) => (s && typeof s === 'object' && str(s.name, 60) && int(s.count) > 0 ? { slug: str(s.slug, 40), name: str(s.name, 60), count: s.count } : null))
     .filter(Boolean);
   const pr = raw.price && typeof raw.price === 'object' ? raw.price : null;
-  const from = pr && num(pr.from_hour_usd) !== null && pr.from_hour_usd > 0 ? pr.from_hour_usd : null;
-  const to = pr && num(pr.to_hour_usd) !== null && pr.to_hour_usd >= (from ?? 0) ? pr.to_hour_usd : from;
+  const price = pr ? offer(pr.from_usd, pr.minutes, pr.from_hour_usd) : null;
+  const rawTo = price ? (price.minutes === null ? pr.to_hour_usd : pr.to_usd) : null;
+  const to = price ? (num(rawTo) !== null && rawTo >= price.from ? rawTo : price.from) : null;
   const instagram = typeof p.instagram === 'string' && /^[A-Za-z0-9._]{1,30}$/.test(p.instagram) ? p.instagram : null;
   const tagline = str(p.tagline, 90);
   return {
@@ -157,7 +168,7 @@ export function parseProfile(raw) {
       bySport,
       byCoverage: { outdoor: int(cov.outdoor) > 0 ? cov.outdoor : 0, covered: int(cov.covered) > 0 ? cov.covered : 0, indoor: int(cov.indoor) > 0 ? cov.indoor : 0 },
     },
-    price: from !== null ? { from, to } : null,
+    price: price ? { from: price.from, to, minutes: price.minutes } : null,
     nearby: parseNearby(raw.nearby),
   };
 }
@@ -174,6 +185,7 @@ export function parseDirectory(raw) {
     const photos = (Array.isArray(c.photos) ? c.photos : []).map(cleanPhotoPath).filter(Boolean).slice(0, 5);
     const cover = cleanPhotoPath(c.cover) || photos[0] || null;
     const last = typeof c.lastmod === 'string' && !Number.isNaN(Date.parse(c.lastmod)) ? new Date(c.lastmod).toISOString().slice(0, 10) : null;
+    const price = offer(c.from_usd, c.from_minutes, c.from_hour_usd);
     clubs.push({
       slug,
       name,
@@ -182,7 +194,8 @@ export function parseDirectory(raw) {
       cover,
       photos: cover && !photos.includes(cover) ? [cover, ...photos].slice(0, 5) : photos,
       courts: int(c.courts) !== null && c.courts > 0 ? c.courts : null,
-      fromHour: num(c.from_hour_usd) !== null && c.from_hour_usd > 0 ? c.from_hour_usd : null,
+      from: price?.from ?? null,
+      fromMinutes: price?.minutes ?? null,
       lastmod: last,
       // Opcionales (backend): sin ellos la pagina se ve como hoy. Nunca se inventan.
       kind: KINDS.includes(c.kind) ? c.kind : null,
@@ -210,10 +223,12 @@ export function parseLive(raw, now = new Date()) {
       }
     }
     slots.sort((a, b) => a.start.localeCompare(b.start));
+    const price = offer(d.price_from_usd, d.price_from_minutes, d.price_from_hour_usd);
     days.push({
       date: d.date,
       closed: d.closed === true,
-      priceFrom: num(d.price_from_hour_usd) !== null && d.price_from_hour_usd > 0 ? d.price_from_hour_usd : null,
+      priceFrom: price?.from ?? null,
+      priceMinutes: price?.minutes ?? null,
       slots: d.closed === true ? [] : slots,
     });
   }
@@ -271,7 +286,9 @@ export function parseLive(raw, now = new Date()) {
     });
   }
   events.sort((a, b) => a.startsAt - b.startsAt);
-  return { generatedAt, days: days.slice(0, 7), matches: matches.slice(0, 6), events: events.slice(0, 6) };
+  // Turno del club (30, 60 o 90). Sin el dato se habla de horas, como con medias horas.
+  const stepMinutes = [30, 60, 90].includes(raw.step_minutes) ? raw.step_minutes : null;
+  return { generatedAt, stepMinutes, days: days.slice(0, 7), matches: matches.slice(0, 6), events: events.slice(0, 6) };
 }
 
 // ---------------------------------------------------------------- carga con cache

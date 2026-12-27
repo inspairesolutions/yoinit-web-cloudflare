@@ -86,6 +86,10 @@ export function categoryBadge(lo, hi) {
 }
 
 const priceText = (usd) => formatPrice(usd);
+// «$14 el turno de 90 min»; sin minutos (servidor anterior) el importe es por hora.
+const priceUnit = (usd, minutes) => (minutes ? `${priceText(usd)} el turno de ${minutes} min` : `${priceText(usd)} la hora`);
+// El mas barato por minuto; se ensena su precio real con su duracion.
+const cheapest = (clubs) => clubs.reduce((best, c) => (best === null || c.from / (c.fromMinutes ?? 60) < best.from / (best.fromMinutes ?? 60) ? c : best), null);
 
 // Recorta en palabra completa y sin puntos suspensivos.
 export function trimTo(text, max) {
@@ -131,7 +135,7 @@ export function pageDescription(profile) {
     const n = profile.courts.total;
     const canchas = n ? `${n} ${n === 1 ? 'cancha' : 'canchas'}, ` : '';
     const libres = profile.page.showAvailability ? 'horas libres de los próximos 7 días y ' : '';
-    const price = profile.price ? ` Desde ${priceText(profile.price.from)} la hora.` : '';
+    const price = profile.price ? ` Desde ${priceUnit(profile.price.from, profile.price.minutes)}.` : '';
     text = `Reserva cancha${dep ? ` de ${dep}` : ''} en ${c}${city ? `, ${city}` : ''}. ${canchas}${libres}partidas abiertas.${price}`;
   }
   return trimTo(text, 155);
@@ -348,7 +352,7 @@ function mainCta(profile) {
 
 function priceBlock(profile) {
   if (!profile.price || profile.kind !== 'active') return '';
-  return `<span class="cl-price"><span class="cl-lbl">Desde</span><span class="cl-price__p">${e(priceText(profile.price.from))}<small> la hora</small></span></span>`;
+  return `<span class="cl-price"><span class="cl-lbl">Desde</span><span class="cl-price__p">${e(priceText(profile.price.from))}<small> ${profile.price.minutes ? `· ${profile.price.minutes} min` : 'la hora'}</small></span></span>`;
 }
 
 function statusPill(profile, now) {
@@ -402,7 +406,7 @@ function slotLink(profile, date, s) {
   return `<a class="cl-slot" href="${attr(reservarHref(profile.slug, date, s.start))}" rel="nofollow" data-app-link data-club-cta="reservar_hora" data-club-slug="${attr(profile.slug)}" data-app-path="/clubes/${profile.slug}/reservar?fecha=${date}&amp;hora=${s.start}" data-fecha="${date}" data-hora="${s.start}" aria-label="${attr(label)}"><b>${s.start}</b><span>${courtsText(s.courtsFree)}</span></a>`;
 }
 
-function dayPanel(profile, day, now, active) {
+function dayPanel(profile, day, now, active, stepMinutes) {
   const today = todayStr(now);
   let inner;
   if (day.closed) {
@@ -410,9 +414,10 @@ function dayPanel(profile, day, now, active) {
   } else if (!day.slots.length) {
     inner = '<div class="cl-empty"><p class="cl-txt">Este día no queda cancha libre. Mira otro día o únete a una partida.</p></div>';
   } else {
-    const price = day.priceFrom ?? profile.price?.from ?? null;
+    const price = day.priceFrom !== null ? { from: day.priceFrom, minutes: day.priceMinutes } : profile.price;
     const n = day.slots.length;
-    const sum = `${n} ${n === 1 ? 'hora libre' : 'horas libres'}${price !== null ? ` · desde ${priceText(price)} la hora` : ''}`;
+    const free = stepMinutes > 30 ? (n === 1 ? 'turno libre' : 'turnos libres') : n === 1 ? 'hora libre' : 'horas libres';
+    const sum = `${n} ${free}${price ? ` · desde ${priceText(price.from)}${price.minutes ? '' : ' la hora'}` : ''}`;
     const bands = ['Mañana', 'Tarde', 'Noche'].map((b) => {
       const list = day.slots.filter((s) => bandOf(s.start) === b);
       if (!list.length) return '';
@@ -471,7 +476,7 @@ function availabilitySection(profile, live, liveOk, now) {
   ${head}
   <nav class="cl-days" aria-label="Días con horas libres">${chips}</nav>
   <div class="cl-panels">
-${live.days.map((d, i) => dayPanel(profile, d, now, i === activeIdx)).join('\n')}
+${live.days.map((d, i) => dayPanel(profile, d, now, i === activeIdx, live.stepMinutes)).join('\n')}
   </div>
   <p class="cl-micro">${e(fresh)}</p>
 </section>`;
@@ -630,7 +635,9 @@ export function faqItems(profile) {
   const out = [];
   if (profile.kind === 'active') {
     out.push([`¿Cómo reservo cancha en ${c}?`, 'Elige una hora libre en esta página y termina la reserva en la app de YoinIt. Ahí ves al momento si la cancha sigue libre, el precio exacto y cómo pagar.']);
-    if (profile.price) out.push([`¿Cuánto cuesta jugar en ${c}?`, `La hora de cancha sale desde ${priceText(profile.price.from)}. El precio cambia según el día, la hora y la duración, y lo ves antes de confirmar.`]);
+    if (profile.price) out.push([`¿Cuánto cuesta jugar en ${c}?`, profile.price.minutes
+      ? `El turno de ${profile.price.minutes} min sale desde ${priceText(profile.price.from)}. El precio cambia según el día y la hora, y lo ves antes de confirmar.`
+      : `La hora de cancha sale desde ${priceText(profile.price.from)}. El precio cambia según el día, la hora y la duración, y lo ves antes de confirmar.`]);
   }
   if ((profile.kind === 'active' || profile.kind === 'private') && club.openingHours) {
     out.push([`¿Qué horario tiene ${c}?`, hoursSummary(club.openingHours)]);
@@ -662,7 +669,7 @@ function claimBlock() {
 
 function nearbyCards(list) {
   return list.map((n) => {
-    const meta = [n.courts ? courtsText(n.courts) : null, n.fromHour !== null ? `desde ${priceText(n.fromHour)}` : null].filter(Boolean).join(' · ');
+    const meta = [n.courts ? courtsText(n.courts) : null, n.from !== null ? `desde ${priceText(n.from)}${n.fromMinutes ? ` · ${n.fromMinutes} min` : ''}` : null].filter(Boolean).join(' · ');
     const media = n.cover
       ? img(n.cover, { w: 480, widths: [480, 800], sizes: '(min-width: 1080px) 280px, 50vw', width: 480, height: 300, alt: `${n.name}${n.city ? `, ${n.city}` : ''}` })
       : placeholderSmall();
@@ -1082,7 +1089,7 @@ export function groupDirectory(clubs) {
   const groups = [...map.values()].sort((a, b) => a.other - b.other || b.clubs.length - a.clubs.length || sortEs(a.city, b.city));
   const used = new Set();
   for (const g of groups) {
-    g.clubs.sort((x, y) => (y.fromHour !== null) - (x.fromHour !== null) || sortEs(x.name, y.name));
+    g.clubs.sort((x, y) => (y.from !== null) - (x.from !== null) || sortEs(x.name, y.name));
     let id = `ciudad-${slugId(g.city)}`;
     for (let i = 2; used.has(id); i++) id = `ciudad-${slugId(g.city)}-${i}`;
     used.add(id);
@@ -1101,20 +1108,21 @@ function dirSport(clubs) {
 
 export function dirCityText(g, sp) {
   const n = g.clubs.length;
-  const book = g.clubs.filter((c) => c.fromHour !== null);
+  const book = g.clubs.filter((c) => c.from !== null);
   const where = g.city + (g.state && g.state !== g.city ? `, ${g.state}` : '');
   let t = `${plural(n, `club${sp.of}`, `clubes${sp.of}`)} en ${where}.`;
   if (book.length) {
-    const min = priceText(Math.min(...book.map((c) => c.fromHour)));
-    if (book.length === n) t += n === 1 ? ` Reserva por YoinIt desde ${min} la hora.` : ` Los ${n} reservan por YoinIt, desde ${min} la hora.`;
-    else t += ` ${book.length === 1 ? '1 reserva' : `${book.length} reservan`} por YoinIt, desde ${min} la hora.`;
+    const best = cheapest(book);
+    const min = priceUnit(best.from, best.fromMinutes);
+    if (book.length === n) t += n === 1 ? ` Reserva por YoinIt desde ${min}.` : ` Los ${n} reservan por YoinIt, desde ${min}.`;
+    else t += ` ${book.length === 1 ? '1 reserva' : `${book.length} reservan`} por YoinIt, desde ${min}.`;
   }
   return t;
 }
 
 function dirCard(c, sp, extra) {
   const q = `${c.name} ${c.city || ''} ${c.state || ''}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
-  const bookable = c.fromHour !== null;
+  const bookable = c.from !== null;
   let meta = 'Cómo llegar y partidas abiertas';
   let tag = '';
   if (bookable) meta = c.courts ? `${c.courts} ${c.courts === 1 ? 'cancha' : 'canchas'}${sp.of}` : 'Reserva por YoinIt';
@@ -1124,7 +1132,7 @@ function dirCard(c, sp, extra) {
   const media = c.cover
     ? img(c.cover, { w: 480, widths: [480, 800], sizes: '(min-width: 1080px) 260px, (min-width: 768px) 30vw, 112px', width: 480, height: 300, alt: `${c.name}${c.city ? `, ${c.city}` : ''}` })
     : placeholderSmall();
-  const price = bookable ? `<span class="cl-dprice"><small>Desde</small><b>${e(priceText(c.fromHour))} <i>la hora</i></b></span>` : '<span></span>';
+  const price = bookable ? `<span class="cl-dprice"><small>Desde</small><b>${e(priceText(c.from))} <i>${c.fromMinutes ? `· ${c.fromMinutes} min` : 'la hora'}</i></b></span>` : '<span></span>';
   return `<li${extra ? ' class="is-extra"' : ''} data-q="${attr(q)}"><a class="cl-dc" href="${clubPath(c.slug)}"><span class="cl-dc__img">${media}</span><span class="cl-dc__b"><h3 class="cl-dc__n">${e(c.name)}</h3><span class="cl-dc__m">${e(meta)}</span>${free}${tag}<span class="cl-dc__f">${price}<span class="cl-dc__go">Ver club ${ic('next', 16)}</span></span></span></a></li>`;
 }
 
@@ -1160,14 +1168,13 @@ ${dirEnd()}`);
   const N = clubs.length;
   const cities = groups.filter((g) => !g.other).map((g) => g.city);
   const M = cities.length;
-  const bookable = clubs.filter((c) => c.fromHour !== null);
-  const minGlobal = bookable.length ? Math.min(...bookable.map((c) => c.fromHour)) : null;
-  const minText = minGlobal !== null ? priceText(minGlobal) : null;
+  const best = cheapest(clubs.filter((c) => c.from !== null));
+  const minText = best ? priceText(best.from) : null;
   const lead = `${M ? `${plural(N, 'club', 'clubes')} en ${plural(M, 'ciudad', 'ciudades')}` : `${plural(N, 'club', 'clubes')} en Venezuela`}. Mira horas libres, partidas abiertas y cómo llegar, y reserva tu cancha desde la app.`;
   const top = cities.slice(0, 3);
   const description = trimTo(`${plural(N, `club${sp.of}`, `clubes${sp.of}`)} en ${top.length ? `${listEs(top)}${M > 3 ? ' y más' : ''}` : 'Venezuela'}. Mira horas libres, partidas abiertas y cómo llegar, y reserva cancha desde la app de YoinIt.`, 155);
 
-  const stats = `<dl class="cl-dstats"><div><dt>Clubes</dt><dd>${N}</dd></div><div><dt>Ciudades</dt><dd>${M}</dd></div>${minText ? `<div><dt>Desde</dt><dd>${e(minText)}<span class="cl-dstats__u">la hora</span></dd></div>` : ''}</dl>`;
+  const stats = `<dl class="cl-dstats"><div><dt>Clubes</dt><dd>${N}</dd></div><div><dt>Ciudades</dt><dd>${M}</dd></div>${minText ? `<div><dt>Desde</dt><dd>${e(minText)}<span class="cl-dstats__u">${best.fromMinutes ? `${best.fromMinutes} min` : 'la hora'}</span></dd></div>` : ''}</dl>`;
   const index = groups.length >= 2
     ? `    <nav class="cl-dindex" aria-labelledby="dindex-t">
       <p class="cl-lbl" id="dindex-t">Por ciudad</p>
@@ -1204,7 +1211,7 @@ ${fold ? `        <button class="cl-btn cl-btn--t cl-dmore" type="button" hidden
   ];
   const faq = [
     [sp.q, `Hoy hay ${plural(N, 'club', 'clubes')} en YoinIt${M ? ` en ${listEs(cities.slice(0, 5))}${M > 5 ? ' y otras ciudades' : ''}` : ''}. Cada uno tiene su página con cómo llegar y las partidas abiertas.`],
-    minText ? [sp.cost, `En los clubes que reservan por YoinIt, la hora sale desde ${minText}. El precio cambia según el club, el día y la hora, y lo ves antes de confirmar.`] : null,
+    minText ? [sp.cost, `En los clubes que reservan por YoinIt, ${best.fromMinutes ? `el turno sale desde ${minText} (${best.fromMinutes} min)` : `la hora sale desde ${minText}`}. El precio cambia según el club, el día y la hora, y lo ves antes de confirmar.`] : null,
     ['¿Puedo jugar si no tengo con quién?', 'Sí. Únete a una partida abierta en cualquiera de estos clubes o crea la tuya en la app y abre plazas para gente de tu categoría.'],
   ].filter(Boolean);
 

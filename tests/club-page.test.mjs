@@ -975,3 +975,50 @@ test('descarga: insignias de tienda iguales a las de la landing principal en act
     assert.ok(and[2].startsWith(andSvg) && and[2].includes('<small>Disponible en</small><strong>Google Play</strong>'));
   }
 });
+
+// ---------------------------------------------------------------- precio por turno
+
+const turnProfile = () => {
+  const raw = clone(fx.activeProfile);
+  raw.price = { from_usd: 14, to_usd: 20, minutes: 90, from_hour_usd: 9.34, to_hour_usd: 13.34 };
+  return raw;
+};
+const turnLive = (step) => {
+  const raw = clone(fx.activeLive);
+  raw.step_minutes = step;
+  for (const d of raw.days) if (d.price_from_hour_usd !== null) Object.assign(d, { price_from_usd: 14, price_from_minutes: step === 30 ? 60 : step });
+  return raw;
+};
+
+test('precio por turno: descripcion, portada, dia, pregunta y priceRange', () => {
+  const profile = parseProfile(turnProfile());
+  assert.deepEqual(profile.price, { from: 14, to: 20, minutes: 90 });
+  assert.match(pageDescription(profile), /Desde \$14 el turno de 90 min\.$/);
+  const html = renderClubPage(profile, parseLive(turnLive(90), NOW), { liveOk: true, now: NOW });
+  const t = text(html);
+  assert.ok(t.includes('Desde $14 · 90 min'));
+  assert.match(t, /\d+ turnos? libres? · desde \$14/);
+  assert.ok(t.includes('El turno de 90 min sale desde $14. El precio cambia según el día y la hora, y lo ves antes de confirmar.'));
+  assert.equal(t.includes('la hora.'), false);
+  assert.equal(/\$[\d,]+ la hora/.test(t), false);
+  assert.equal(ldBlocks(html)[0].priceRange, '$14-$20');
+});
+
+test('precio por turno de 30: el dia sigue contando horas', () => {
+  const t = text(renderClubPage(parseProfile(turnProfile()), parseLive(turnLive(30), NOW), { liveOk: true, now: NOW }));
+  assert.match(t, /\d+ horas? libres? · desde \$14 /);
+  assert.equal(/turnos? libres?/.test(t), false);
+});
+
+test('precio por turno: cercanos y directorio comparan por minuto y ensenan el precio real', async () => {
+  const gone = clone(fx.unclaimedProfile);
+  gone.nearby = [{ ...gone.nearby[0], from_usd: 14, from_minutes: 90 }];
+  assert.ok(text(renderClubPage(parseProfile(gone), parseLive(clone(fx.unclaimedLive), NOW), { liveOk: true, now: NOW })).includes('desde $14 · 90 min'));
+  const mk = (slug, usd, minutes) => ({ slug, name: slug, city: 'Mérida', state: 'Mérida', cover: null, photos: [], courts: 1, from_usd: usd, from_minutes: minutes, from_hour_usd: 1, lastmod: null });
+  const html = await dirHtml({ clubs: [mk('club-doce', 12, 60), mk('club-quince', 15, 90)] });
+  const t = text(html);
+  assert.ok(t.includes('Los 2 reservan por YoinIt, desde $15 el turno de 90 min.'));
+  assert.ok(t.includes('En los clubes que reservan por YoinIt, el turno sale desde $15 (90 min).'));
+  assert.match(html, /<dd>\$15<span class="cl-dstats__u">90 min<\/span><\/dd>/);
+  assert.ok(t.includes('$12 · 60 min'));
+});
